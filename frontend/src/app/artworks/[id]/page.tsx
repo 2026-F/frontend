@@ -1,3 +1,4 @@
+import { RecordArtworkView } from '@/components/RecentArtworkViews';
 import DataNotice from '@/components/DataNotice';
 import ArtworkImage from '@/components/ArtworkImage';
 import { isMissing, requestFailure } from '@/lib/requestFailure';
@@ -79,6 +80,12 @@ export default async function ArtworkDetailPage({ params }: ArtworkDetailPagePro
 
   return (
     <div className="min-h-full bg-white text-[#111111]">
+      <RecordArtworkView
+        artworkId={artwork.id}
+        title={artwork.title}
+        imageUrl={primaryImage}
+        href={`/artworks/${artwork.id}`}
+      />
       <section className="px-4 pt-3">
         <div className="relative flex h-[225px] items-center justify-center overflow-hidden rounded-[10px] bg-[linear-gradient(135deg,#def6e7_0%,#c9ebef_38%,#93afff_100%)]">
           <ArtworkImage src={primaryImage} alt={artwork.title} />

@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { logout } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { RecentArtworkViews } from '@/components/RecentArtworkViews';
 
 const STATS = [
   { label: '입찰', value: '준비 중' },
@@ -20,7 +21,6 @@ const MENU: { label: string; href?: string }[] = [
   { label: '결제 대기', href: '/mypage/payments' },
   { label: '환경 설정' },
 ];
-const RECENT_COLORS = ['#f4cee0', '#d8e2ff', '#d9e9d4'];
 
 export default function MyPage() {
   const router = useRouter();
@@ -187,29 +187,7 @@ export default function MyPage() {
         )}
       </nav>
 
-      <section className="mt-9">
-        <div className="flex items-end justify-between">
-          <h2 className="text-[21px] font-extrabold tracking-[-0.045em]">최근 본 작품</h2>
-          <Link
-            href="/auctions"
-            className="pb-0.5 text-xs font-semibold text-[#666862] underline decoration-[#b7b9b2] underline-offset-4"
-          >
-            작품 둘러보기
-          </Link>
-        </div>
-        <p className="mt-3 text-xs text-[#73756f]">최근 본 작품 기능은 준비 중입니다.</p>
-        <div className="mt-4 grid grid-cols-3 gap-2.5">
-          {RECENT_COLORS.map((color, index) => (
-            <div
-              key={color}
-              className="aspect-[4/5] overflow-hidden rounded-[12px]"
-              style={{ backgroundColor: color }}
-            >
-              <span className="sr-only">최근 본 작품 자리 {index + 1}</span>
-            </div>
-          ))}
-        </div>
-      </section>
+      <RecentArtworkViews key={member.id} memberId={member.id} />
 
       <button
         type="button"
