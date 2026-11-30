@@ -14,6 +14,7 @@ import type {
   AuctionSummary,
   Bid,
   BidResult,
+  MyBid,
   ChatMessage,
   Livestream,
   LoginResponse, // 추가: 로그인 응답 타입
@@ -496,6 +497,18 @@ function memberRequestConfig(request: MemberRequest) {
     headers: { Authorization: `Bearer ${request.accessToken}` },
     signal: request.signal,
   };
+}
+
+export async function fetchMyBids(
+  request: MemberRequest,
+  page: number,
+  size = 20,
+): Promise<PageResponse<MyBid>> {
+  const res = await api.get<PageResponse<MyBid>>('/api/bids/me', {
+    ...memberRequestConfig(request),
+    params: { page, size },
+  });
+  return res.data;
 }
 
 export async function fetchMySellerPayouts(

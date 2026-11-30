@@ -75,6 +75,13 @@ export interface PageResponse<T> {
   totalPages: number;
 }
 
+export interface MyBid {
+  auctionId: number;
+  price: number;
+  createdAt: string;
+  canceled: boolean;
+}
+
 export type AuctionStatus = "SCHEDULED" | "PREVIEW" | "ONGOING" | "EXTENDED" | "CLOSED";
 
 export interface Auction {
