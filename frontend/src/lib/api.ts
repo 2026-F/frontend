@@ -489,9 +489,9 @@ export async function uploadArtworkMedia(
 // 흐름: 결제 요청(TOSS) → 토스 결제창 → 성공하면 승인(confirm) / 취소·실패하면 취소(cancel)
 // -----------------------------------------------------------------------
 
-type BuyerRequest = { accessToken: string; signal: AbortSignal };
+export type MemberRequest = { accessToken: string; signal: AbortSignal };
 
-function buyerRequestConfig(request: BuyerRequest) {
+function memberRequestConfig(request: MemberRequest) {
   return {
     headers: { Authorization: `Bearer ${request.accessToken}` },
     signal: request.signal,
@@ -512,24 +512,24 @@ export async function fetchMySellerPayouts(
 /** 내 정산 목록. status를 주면 그 상태만 돌려준다. */
 export async function fetchMySettlements(
   status?: SettlementPaymentStatus,
-  request?: BuyerRequest,
+  request?: MemberRequest,
 ): Promise<Settlement[]> {
   const res = await api.get<Settlement[]>('/api/settlements/me', {
-    ...(request && buyerRequestConfig(request)),
+    ...(request && memberRequestConfig(request)),
     params: status ? { status } : undefined,
   });
   return res.data;
 }
 
-export async function fetchSettlement(settlementId: number, request: BuyerRequest): Promise<Settlement> {
-  const res = await api.get<Settlement>(`/api/settlements/${settlementId}`, buyerRequestConfig(request));
+export async function fetchSettlement(settlementId: number, request: MemberRequest): Promise<Settlement> {
+  const res = await api.get<Settlement>(`/api/settlements/${settlementId}`, memberRequestConfig(request));
   return res.data;
 }
 
-export async function fetchShipment(settlementId: number, request: BuyerRequest): Promise<Shipment> {
+export async function fetchShipment(settlementId: number, request: MemberRequest): Promise<Shipment> {
   const res = await api.get<Shipment>(
     `/api/settlements/${settlementId}/shipment`,
-    buyerRequestConfig(request),
+    memberRequestConfig(request),
   );
   return res.data;
 }
@@ -537,12 +537,12 @@ export async function fetchShipment(settlementId: number, request: BuyerRequest)
 export async function saveShippingAddress(
   settlementId: number,
   address: ShippingAddressRequest,
-  request: BuyerRequest,
+  request: MemberRequest,
 ): Promise<Shipment> {
   const res = await api.put<Shipment>(
     `/api/settlements/${settlementId}/shipment`,
     address,
-    buyerRequestConfig(request),
+    memberRequestConfig(request),
   );
   return res.data;
 }
