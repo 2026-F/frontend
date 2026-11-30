@@ -18,10 +18,14 @@ export function MyListPage({
 
   return (
     <div className="px-5 pb-12 pt-6 text-[#171717]">
-      <Link href="/mypage" className="text-sm font-semibold underline underline-offset-4">
+      <Link
+        href="/mypage"
+        className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#555850] hover:underline focus-visible:outline focus-visible:outline-2"
+      >
+        <span aria-hidden="true" className="text-xl leading-none">‹</span>
         마이페이지
       </Link>
-      <h1 className="mb-6 mt-3 text-2xl font-extrabold tracking-tight">{title}</h1>
+      <h1 className="mb-5 mt-1 text-[28px] font-extrabold leading-tight tracking-tight">{title}</h1>
       {!ready ? (
         <p role="status">로그인 상태를 확인하는 중…</p>
       ) : session ? (
