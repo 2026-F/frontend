@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { logout } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { useMemberSession } from '@/lib/memberSession';
 import { RecentArtworkViews } from '@/components/RecentArtworkViews';
 
 const STATS = [
@@ -26,6 +27,7 @@ export default function MyPage() {
   const router = useRouter();
   // 전역 저장소에서 로그인한 회원 정보와 로그아웃 함수를 꺼냄
   const { member, clear } = useAuth();
+  const session = useMemberSession();
 
   // ── 왜 ready가 필요한가? ──
   // Next.js는 페이지를 먼저 서버에서 HTML로 그리고, 브라우저에서 그 위에 React를 붙임.
@@ -187,7 +189,7 @@ export default function MyPage() {
         )}
       </nav>
 
-      <RecentArtworkViews key={member.id} memberId={member.id} />
+      {session?.memberId === member.id && <RecentArtworkViews key={member.id} memberId={member.id} />}
 
       <button
         type="button"

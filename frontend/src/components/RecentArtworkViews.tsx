@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import ArtworkImage from '@/components/ArtworkImage';
 import { useAuth } from '@/lib/auth';
+import { isCurrentMemberSession } from '@/lib/memberSession';
 import {
   artworkViewsKey,
   readArtworkViews,
@@ -14,14 +15,8 @@ import {
 export function RecordArtworkView({ artworkId, title, imageUrl, href }: ArtworkView) {
   useEffect(() => {
     const { member, accessToken } = useAuth.getState();
-    if (!member || !accessToken) return;
-
-    try {
-      if (localStorage.getItem('accessToken') === accessToken) {
-        recordArtworkView(member.id, { artworkId, title, imageUrl, href });
-      }
-    } catch {
-      // The browser may block access to local storage.
+    if (member && accessToken && isCurrentMemberSession({ memberId: member.id, accessToken })) {
+      recordArtworkView(member.id, { artworkId, title, imageUrl, href });
     }
   }, [artworkId, title, imageUrl, href]);
 
