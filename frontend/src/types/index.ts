@@ -82,6 +82,18 @@ export interface MyBid {
   canceled: boolean;
 }
 
+export interface FavoriteArtwork {
+  artworkId: number;
+  title: string;
+  imageUrl: string | null;
+  artistName?: string | null;
+  productionYear?: number | null;
+  widthCm?: number | null;
+  heightCm?: number | null;
+  depthCm?: number | null;
+  medium?: string | null;
+}
+
 export type AuctionStatus = "SCHEDULED" | "PREVIEW" | "ONGOING" | "EXTENDED" | "CLOSED";
 
 export interface Auction {
