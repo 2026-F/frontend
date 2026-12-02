@@ -119,6 +119,15 @@ export default function MyPage() {
               </span>
             </Link>
             <Link
+              href="/live/new"
+              className="flex min-h-[70px] items-center justify-between border-b border-[#dedfd9] text-[16px] font-bold"
+            >
+              라이브 만들기
+              <span className="text-[25px] font-normal" aria-hidden="true">
+                ›
+              </span>
+            </Link>
+            <Link
               href="/mypage/seller/payouts"
               className="flex min-h-[70px] items-center justify-between border-b border-[#dedfd9] text-[16px] font-bold"
             >

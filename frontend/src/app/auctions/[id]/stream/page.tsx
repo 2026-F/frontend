@@ -178,7 +178,7 @@ export default function StreamManagePage() {
       )}
 
       {/* 진행자도 같은 채팅에 참여한다. 방송 중에만 보낼 수 있어서 방송 중일 때만 띄운다. */}
-      {isLive && <LiveChat auctionId={auctionId} above={<LiveBidBar auctionId={auctionId} readOnly />} />}
+      {isLive && <LiveChat channel={{ kind: "auction", id: auctionId }} above={<LiveBidBar auctionId={auctionId} readOnly />} />}
     </LivePortraitShell>
   );
 }

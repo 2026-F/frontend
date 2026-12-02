@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CHAT_MAX_LENGTH, errorMessage, fetchMember, updateMember } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { useLiveChat } from "./useLiveChat";
+import { useLiveChat, type ChatChannel } from "./useLiveChat";
 
 const NICKNAME_MAX_LENGTH = 20;
 
@@ -17,9 +17,9 @@ const submitClass =
  * 라이브 영상 위 아래쪽에 겹쳐 놓는 채팅. LivePortraitShell 안에서 쓴다.
  * 대화는 누구나 보고, 입력창은 닉네임을 정한 로그인 회원에게만 보인다. 권한은 서버가 다시 확인한다.
  */
-export default function LiveChat({ auctionId, above }: { auctionId: number; above?: React.ReactNode }) {
+export default function LiveChat({ channel, above }: { channel: ChatChannel; above?: React.ReactNode }) {
   const member = useAuth((state) => state.member);
-  const { messages, loadFailed, sending, sendError, send } = useLiveChat(auctionId);
+  const { messages, loadFailed, sending, sendError, send } = useLiveChat(channel);
   const [draft, setDraft] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
   // 사용자가 위로 올려 지난 대화를 보는 중이면 새 메시지가 와도 끌어내리지 않는다.

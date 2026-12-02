@@ -119,7 +119,7 @@ export default function WatchStreamPage() {
         <p className="absolute inset-x-6 top-1/3 text-center text-sm text-white/80">{status}</p>
       )}
 
-      <LiveChat auctionId={auctionId} above={<LiveBidBar auctionId={auctionId} />} />
+      <LiveChat channel={{ kind: "auction", id: auctionId }} above={<LiveBidBar auctionId={auctionId} />} />
     </LivePortraitShell>
   );
 }
