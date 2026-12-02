@@ -75,6 +75,25 @@ export interface PageResponse<T> {
   totalPages: number;
 }
 
+export interface MyBid {
+  auctionId: number;
+  price: number;
+  createdAt: string;
+  canceled: boolean;
+}
+
+export interface FavoriteArtwork {
+  artworkId: number;
+  title: string;
+  imageUrl: string | null;
+  artistName?: string | null;
+  productionYear?: number | null;
+  widthCm?: number | null;
+  heightCm?: number | null;
+  depthCm?: number | null;
+  medium?: string | null;
+}
+
 export type AuctionStatus = "SCHEDULED" | "PREVIEW" | "ONGOING" | "EXTENDED" | "CLOSED";
 
 export interface Auction {
@@ -198,6 +217,87 @@ export interface ChatMessage {
   host: boolean;
   content: string;
   createdAt: string;
+  /** 라이브 편성 채팅이면 라이브 ID, 경매 단위 채팅이면 null */
+  showId?: number | null;
+}
+
+// 라이브 편성: 한 방송에서 여러 작품(Lot)을 차례로 진행한다. 백엔드 liveshow/dto/LiveShowDtos.java
+export type LiveShowStatus = "SCHEDULED" | "LIVE" | "ENDED";
+// WAITING: 차례 전, OPEN: 진행 중(경매가 마감되면 서버가 DONE으로 내려준다), DONE: 끝남
+export type LotStatus = "WAITING" | "OPEN" | "DONE";
+
+export interface LiveShowLot {
+  lotId: number;
+  lotNo: number;
+  status: LotStatus;
+  durationMinutes: number;
+  openedAt: string | null;
+  auctionId: number;
+  auctionStatus: AuctionStatus | null;
+  currentPrice: number | null;
+  minBidUnit: number | null;
+  auctionEndAt: string | null;
+  artworkId: number | null;
+  artworkTitle: string | null;
+  artworkImageUrl: string | null;
+  artistName: string | null;
+  productionYear: number | null;
+}
+
+// GET /api/live-shows/{id}, 시작/다음 작품/종료 응답
+export interface LiveShowDetail {
+  id: number;
+  hostId: number;
+  hostNickname: string | null;
+  title: string;
+  description: string | null;
+  status: LiveShowStatus;
+  scheduledAt: string | null;
+  startedAt: string | null;
+  endedAt: string | null;
+  currentLotId: number | null;
+  lots: LiveShowLot[];
+}
+
+// GET /api/live-shows 목록 항목
+export interface LiveShowSummary {
+  id: number;
+  hostId: number;
+  hostNickname: string | null;
+  title: string;
+  status: LiveShowStatus;
+  scheduledAt: string | null;
+  startedAt: string | null;
+  lotCount: number;
+  currentLot: LiveShowLot | null;
+}
+
+// POST /api/live-shows 요청. lots 순서가 진행 순서다.
+export interface LiveShowCreateRequest {
+  title: string;
+  description?: string;
+  scheduledAt?: string;
+  lots: { auctionId: number; durationMinutes: number }[];
+}
+
+// GET /api/artworks/mine 항목(백엔드 ArtworkSummaryResponse)
+export interface MyArtworkSummary {
+  id: number;
+  title: string;
+  artistId: number | null;
+  artistName: string | null;
+  imageUrl: string | null;
+  startPrice: number;
+  status: ArtworkStatus;
+  auctionId: number | null;
+}
+
+// SSE show-state 이벤트. 구독 직후, 시작, 다음 작품 열기, 종료 때 온다.
+export interface LiveShowState {
+  showId: number;
+  status: LiveShowStatus;
+  currentLotId: number | null;
+  currentLot: LiveShowLot | null;
 }
 
 export type MediaType = "PHOTO" | "VIDEO" | "MODEL_3D";
@@ -225,6 +325,28 @@ export interface ArtworkMedia {
 
 /** 정산의 결제 상태. FAILED이면서 expiredAt이 있으면 결제 기한 만료다. */
 export type SettlementPaymentStatus = "PENDING" | "PAID" | "FAILED";
+
+export type SellerPayoutStatus = "READY" | "PAID";
+
+export interface SellerPayout {
+  id: number;
+  settlementId: number;
+  auctionId: number;
+  artworkId: number;
+  finalPrice: number;
+  commissionRate: number;
+  commissionAmount: number;
+  payoutAmount: number;
+  status: SellerPayoutStatus;
+  createdAt: string;
+  paidAt: string | null;
+}
+
+export interface SellerPayoutList {
+  readyAmount: number;
+  paidAmount: number;
+  payouts: SellerPayout[];
+}
 
 /** 정산(낙찰자에게 청구하는 금액). 경매가 마감되면 서버가 낙찰자 몫으로 하나 만든다. */
 export interface Settlement {

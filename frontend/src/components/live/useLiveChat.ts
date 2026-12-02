@@ -1,7 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { fetchChatMessages, sendChatMessage, subscribeAuctionChat } from "@/lib/api";
+import {
+  fetchChatMessages,
+  fetchLiveShowChatMessages,
+  sendChatMessage,
+  sendLiveShowChatMessage,
+  subscribeAuctionChat,
+  subscribeLiveShow,
+} from "@/lib/api";
 import type { ChatMessage } from "@/types";
 
 // 화면에 들고 있는 최대 메시지 수. 방송이 길어져도 목록이 끝없이 커지지 않게 오래된 것부터 버린다.
@@ -11,6 +18,37 @@ function merge(current: ChatMessage[], incoming: ChatMessage[]) {
   const byId = new Map(current.map((message) => [message.id, message]));
   incoming.forEach((message) => byId.set(message.id, message));
   return [...byId.values()].sort((a, b) => a.id - b.id).slice(-MAX_KEPT);
+}
+
+/** 채팅방 단위. 경매 하나의 방송(auction) 또는 여러 작품을 진행하는 라이브 편성(show). */
+export type ChatChannel = { kind: "auction"; id: number } | { kind: "show"; id: number };
+
+function channelApi(kind: ChatChannel["kind"], id: number) {
+  if (kind === "show") {
+    return {
+      fetchRecent: (signal: AbortSignal) => fetchLiveShowChatMessages(id, undefined, signal),
+      send: (content: string) => sendLiveShowChatMessage(id, content),
+      subscribe: (onMessage: (message: ChatMessage) => void, onOpen: () => void) =>
+        subscribeLiveShow(id, {
+          onChat: (message) => {
+            if (message.showId === id) onMessage(message);
+          },
+          onOpen,
+        }),
+    };
+  }
+  return {
+    fetchRecent: (signal: AbortSignal) => fetchChatMessages(id, undefined, signal),
+    send: (content: string) => sendChatMessage(id, content),
+    subscribe: (onMessage: (message: ChatMessage) => void, onOpen: () => void) =>
+      subscribeAuctionChat(
+        id,
+        (message) => {
+          if (message.auctionId === id) onMessage(message);
+        },
+        { onOpen },
+      ),
+  };
 }
 
 function sendErrorMessage(error: any) {
@@ -26,10 +64,11 @@ function sendErrorMessage(error: any) {
 }
 
 /**
- * 경매 라이브 채팅. 최근 대화를 불러오고 SSE로 새 메시지를 받는다.
+ * 라이브 채팅. 최근 대화를 불러오고 SSE로 새 메시지를 받는다.
  * 내가 보낸 메시지는 전송 응답과 SSE 양쪽으로 오므로 id로 합친다.
  */
-export function useLiveChat(auctionId: number) {
+export function useLiveChat(channel: ChatChannel) {
+  const { kind, id } = channel;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
   const [sending, setSending] = useState(false);
@@ -41,7 +80,7 @@ export function useLiveChat(auctionId: number) {
 
     const loadRecent = async () => {
       try {
-        const recent = await fetchChatMessages(auctionId, undefined, request.signal);
+        const recent = await channelApi(kind, id).fetchRecent(request.signal);
         if (!active) return;
         setMessages((current) => merge(current, recent));
         setLoadFailed(false);
@@ -52,14 +91,11 @@ export function useLiveChat(auctionId: number) {
 
     setMessages([]);
     // 처음 연결될 때와 끊겼다 다시 붙을 때마다 최근 대화를 다시 받아 빈 구간을 메운다.
-    const unsubscribe = subscribeAuctionChat(
-      auctionId,
+    const unsubscribe = channelApi(kind, id).subscribe(
       (message) => {
-        if (active && message.auctionId === auctionId) {
-          setMessages((current) => merge(current, [message]));
-        }
+        if (active) setMessages((current) => merge(current, [message]));
       },
-      { onOpen: () => void loadRecent() },
+      () => void loadRecent(),
     );
     void loadRecent();
 
@@ -68,7 +104,7 @@ export function useLiveChat(auctionId: number) {
       request.abort();
       unsubscribe();
     };
-  }, [auctionId]);
+  }, [kind, id]);
 
   /** 보냈으면 true. 실패하면 sendError에 안내 문구가 들어간다. */
   const send = useCallback(
@@ -78,7 +114,7 @@ export function useLiveChat(auctionId: number) {
       setSending(true);
       setSendError(null);
       try {
-        const sent = await sendChatMessage(auctionId, trimmed);
+        const sent = await channelApi(kind, id).send(trimmed);
         setMessages((current) => merge(current, [sent]));
         return true;
       } catch (error) {
@@ -88,7 +124,7 @@ export function useLiveChat(auctionId: number) {
         setSending(false);
       }
     },
-    [auctionId],
+    [kind, id],
   );
 
   return { messages, loadFailed, sending, sendError, send };
