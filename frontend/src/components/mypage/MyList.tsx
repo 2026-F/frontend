@@ -7,9 +7,11 @@ import { buyerOrderFailure, OrderNotice } from '@/app/mypage/orders/OrderView';
 
 export function MyListPage({
   title,
+  fillViewport = false,
   children,
 }: {
   title: string;
+  fillViewport?: boolean;
   children: (session: MemberSession) => ReactNode;
 }) {
   const session = useMemberSession();
@@ -17,7 +19,7 @@ export function MyListPage({
   useEffect(() => setReady(true), []);
 
   return (
-    <div className="px-5 pb-12 pt-6 text-[#171717]">
+    <div className={`px-5 pt-6 text-[#171717] ${fillViewport ? 'flex min-h-[calc(100svh-122px)] flex-col' : 'pb-12'}`}>
       <Link
         href="/mypage"
         className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#555850] hover:underline focus-visible:outline focus-visible:outline-2"
@@ -29,7 +31,9 @@ export function MyListPage({
       {!ready ? (
         <p role="status">로그인 상태를 확인하는 중…</p>
       ) : session ? (
-        <div key={session.accessToken}>{children(session)}</div>
+        <div key={session.accessToken} className={fillViewport ? 'flex flex-1 flex-col' : undefined}>
+          {children(session)}
+        </div>
       ) : (
         <OrderNotice failure={{ message: '로그인하면 내역을 확인할 수 있어요.', needsLogin: true }} />
       )}

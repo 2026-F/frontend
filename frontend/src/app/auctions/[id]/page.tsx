@@ -1,3 +1,4 @@
+import FavoriteArtworkButton from '@/components/FavoriteArtworkButton';
 import { RecordArtworkView } from '@/components/RecentArtworkViews';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -37,6 +38,8 @@ export default async function AuctionDetailPage({ params }: { params: { id: stri
       </div>
 
       <BidPanel key={lot.auction.id} lot={lot} />
+
+      <div><FavoriteArtworkButton artworkId={lot.artwork.id} /></div>
 
       <div className="flex gap-2 border-t border-[#e8e9e4] pt-5">
         <Link

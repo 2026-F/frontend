@@ -15,6 +15,7 @@ import type {
   Bid,
   BidResult,
   MyBid,
+  FavoriteArtwork,
   ChatMessage,
   Livestream,
   LoginResponse, // 추가: 로그인 응답 타입
@@ -509,6 +510,33 @@ export async function fetchMyBids(
     params: { page, size },
   });
   return res.data;
+}
+
+export async function fetchMyFavorites(
+  request: MemberRequest,
+  page: number,
+  size = 20,
+): Promise<PageResponse<FavoriteArtwork>> {
+  const res = await api.get<PageResponse<FavoriteArtwork>>('/api/favorites/me', {
+    ...memberRequestConfig(request),
+    params: { page, size },
+  });
+  return res.data;
+}
+
+export async function fetchFavoriteStatus(artworkId: number, request: MemberRequest): Promise<boolean> {
+  const res = await api.get<{ favorite: boolean }>(
+    `/api/favorites/${artworkId}`, memberRequestConfig(request),
+  );
+  return res.data.favorite;
+}
+
+export async function updateFavorite(artworkId: number, favorite: boolean, request: MemberRequest) {
+  await api.request({
+    ...memberRequestConfig(request),
+    url: `/api/favorites/${artworkId}`,
+    method: favorite ? 'PUT' : 'DELETE',
+  });
 }
 
 export async function fetchMySellerPayouts(
