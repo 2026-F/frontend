@@ -1,7 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800">
-  <rect width="600" height="800" fill="#f5efdf"/>
-  <rect x="80" y="100" width="440" height="420" rx="4" fill="#a9c9d2"/>
-  <circle cx="380" cy="230" r="75" fill="#f0ce77"/>
-  <path d="M80 440 Q220 220 350 440 T520 430 V520 H80Z" fill="#698c79"/>
-  <text x="300" y="660" text-anchor="middle" font-family="sans-serif" font-size="30" fill="#35574a">LOCAL DEVELOPMENT</text>
+  <defs>
+    <linearGradient id="paper" x2="1" y2="1">
+      <stop stop-color="#f4efe4"/>
+      <stop offset="1" stop-color="#e6ddcd"/>
+    </linearGradient>
+    <linearGradient id="ink" x2="1" y2="1">
+      <stop stop-color="#253e61"/>
+      <stop offset="1" stop-color="#172844"/>
+    </linearGradient>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".65" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+  </defs>
+  <rect width="600" height="800" fill="url(#paper)"/>
+  <path d="M-36 247C29 230 85 185 129 124C169 67 223 38 284 55C353 74 379 153 348 217C300 315 142 372-36 351Z" fill="#c46e54"/>
+  <path d="M600 171C503 139 412 191 378 288C347 379 316 471 217 518C132 558 49 544-30 493V800H600Z" fill="url(#ink)"/>
+  <path d="M603 424C530 403 456 427 391 476C323 528 269 601 192 645C112 691 48 686-24 654V800H600Z" fill="#728e7e"/>
+  <path d="M-24 596C62 633 145 617 222 560C295 507 343 416 428 378C487 352 546 351 602 370" fill="none" stroke="#e9ddc9" stroke-width="2"/>
+  <path d="M402 525C460 480 527 461 603 478" fill="none" stroke="#c5d1bc" stroke-opacity=".7" stroke-width="2"/>
+  <rect width="600" height="800" filter="url(#grain)" opacity=".13" style="mix-blend-mode:multiply"/>
 </svg>

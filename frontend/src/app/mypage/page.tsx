@@ -9,12 +9,7 @@ import { logout } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useMemberSession } from '@/lib/memberSession';
 import { RecentArtworkViews } from '@/components/RecentArtworkViews';
-
-const STATS = [
-  { label: '입찰', value: '준비 중' },
-  { label: '컬렉션', value: '준비 중' },
-  { label: '관심', value: '준비 중' },
-];
+import MyActivityStats from '@/components/mypage/MyActivityStats';
 
 // href가 있는 메뉴는 연결된 화면으로 이동하고, 없는 메뉴는 아직 준비 중으로 보여 준다.
 const MENU: { label: string; href?: string }[] = [
@@ -100,25 +95,7 @@ export default function MyPage() {
         </Link>
       </section>
 
-      <section
-        aria-label="나의 경매 현황"
-        className="mt-9 grid grid-cols-3 rounded-[18px] bg-[#f7f8f4] py-5 text-center"
-      >
-        {STATS.map((stat) => (
-          <button
-            key={stat.label}
-            type="button"
-            disabled
-            aria-label={`${stat.label} ${stat.value}`}
-            className="flex flex-col items-center justify-center text-center disabled:cursor-default"
-          >
-            <p className="text-[13px] font-semibold text-[#73756f]">{stat.label}</p>
-            <p className="mt-3 text-sm font-semibold leading-none tracking-[-0.05em]">
-              {stat.value}
-            </p>
-          </button>
-        ))}
-      </section>
+      <MyActivityStats />
 
       <nav aria-label="마이페이지 메뉴" className="mt-7">
         {member.role === 'CONSIGNOR' && (
