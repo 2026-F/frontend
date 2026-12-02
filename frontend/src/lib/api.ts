@@ -15,10 +15,16 @@ import type {
   Bid,
   BidResult,
   ChatMessage,
+  LiveShowCreateRequest,
+  LiveShowDetail,
+  LiveShowState,
+  LiveShowStatus,
+  LiveShowSummary,
   Livestream,
   LoginResponse, // 추가: 로그인 응답 타입
   NotificationPage,
   Notification,
+  MyArtworkSummary,
   Member, // 추가: 회원 정보 타입 (회원가입 응답, 회원 조회 응답에 같이 씀)
   PageResponse,
   Payment,
@@ -423,6 +429,122 @@ export function subscribeAuctionChat(
 
   return () => {
     source.removeEventListener('auction-chat', listener);
+    source.close();
+  };
+}
+
+// -----------------------------------------------------------------------
+// 라이브 편성: 한 방송에서 여러 작품을 차례로 진행한다. 백엔드: liveshow/controller/LiveShowController.java
+// 조회와 시청 토큰은 누구나, 시작/다음 작품/종료는 그 라이브의 진행자만 할 수 있다(서버가 확인).
+// 오류 응답은 { code, message } 형식이다 (401 LIVE_SHOW_AUTH_REQUIRED, 403 LIVE_SHOW_FORBIDDEN,
+// 404 LIVE_SHOW_NOT_FOUND, 409 LIVE_SHOW_CONFLICT).
+// 현재 작품의 현재가와 남은 시간은 그 작품 경매의 SSE(/ws/auctions/{auctionId})로 받는다.
+// -----------------------------------------------------------------------
+
+/** 상태를 주지 않으면 서버가 방송 중(LIVE)인 라이브를 돌려준다. */
+export async function fetchLiveShows(status?: LiveShowStatus, signal?: AbortSignal): Promise<LiveShowSummary[]> {
+  const res = await api.get<LiveShowSummary[]>('/api/live-shows', { params: status ? { status } : undefined, signal });
+  return res.data;
+}
+
+export async function fetchLiveShow(showId: number, signal?: AbortSignal): Promise<LiveShowDetail> {
+  const res = await api.get<LiveShowDetail>(`/api/live-shows/${showId}`, { signal });
+  return res.data;
+}
+
+/** 위탁자만. lots 순서가 진행 순서이고 작품마다 진행 시간(1~60분)을 정한다. */
+export async function createLiveShow(request: LiveShowCreateRequest): Promise<LiveShowDetail> {
+  const res = await api.post<LiveShowDetail>('/api/live-shows', request);
+  return res.data;
+}
+
+/** 위탁자 본인 작품 목록(GET /api/artworks/mine). 경매가 열린 작품은 auctionId가 있다. */
+export async function fetchMyArtworks(
+  params?: { page?: number; size?: number },
+  signal?: AbortSignal,
+): Promise<PageResponse<MyArtworkSummary>> {
+  const res = await api.get<PageResponse<MyArtworkSummary>>('/api/artworks/mine', { params, signal });
+  return res.data;
+}
+
+export async function startLiveShow(showId: number): Promise<LiveShowDetail> {
+  const res = await api.post<LiveShowDetail>(`/api/live-shows/${showId}/start`);
+  return res.data;
+}
+
+/** 다음 작품의 경매를 연다. 현재 작품 경매가 마감되기 전이면 409. */
+export async function openNextLot(showId: number): Promise<LiveShowDetail> {
+  const res = await api.post<LiveShowDetail>(`/api/live-shows/${showId}/lots/next`);
+  return res.data;
+}
+
+export async function endLiveShow(showId: number): Promise<LiveShowDetail> {
+  const res = await api.post<LiveShowDetail>(`/api/live-shows/${showId}/end`);
+  return res.data;
+}
+
+/** 진행자는 PUBLISH, 그 외(비로그인 포함)는 SUBSCRIBE 토큰을 받는다. LIVE가 아니면 409. */
+export async function issueLiveShowToken(showId: number): Promise<StageToken> {
+  const res = await api.post<StageToken>(`/api/live-shows/${showId}/stream/tokens`);
+  return res.data;
+}
+
+export async function fetchLiveShowChatMessages(
+  showId: number,
+  params?: { beforeId?: number; size?: number },
+  signal?: AbortSignal,
+): Promise<ChatMessage[]> {
+  const res = await api.get<ChatMessage[]>(`/api/live-shows/${showId}/chat/messages`, { params, signal });
+  return res.data;
+}
+
+export async function sendLiveShowChatMessage(showId: number, content: string): Promise<ChatMessage> {
+  const res = await api.post<ChatMessage>(`/api/live-shows/${showId}/chat/messages`, { content });
+  return res.data;
+}
+
+/**
+ * 라이브 편성 실시간 구독 (SSE, GET /ws/live-shows/{showId}).
+ * show-state: 구독 직후 현재 상태, 시작, 다음 작품 열기, 종료. show-chat: 새 채팅 메시지.
+ * 끊겼다 다시 붙으면 서버가 show-state를 다시 보내 놓친 작품 전환을 따라잡는다.
+ */
+export function subscribeLiveShow(
+  showId: number,
+  handlers: {
+    onState?: (state: LiveShowState) => void;
+    onChat?: (message: ChatMessage) => void;
+    onOpen?: () => void;
+  },
+): () => void {
+  if (typeof window === 'undefined' || typeof EventSource === 'undefined') {
+    return () => {};
+  }
+
+  const base = process.env.NEXT_PUBLIC_API_BASE_URL ?? '';
+  const source = new EventSource(`${base}/ws/live-shows/${showId}`);
+
+  const parse = <T,>(event: MessageEvent): T | null => {
+    try {
+      return JSON.parse(event.data) as T;
+    } catch {
+      return null; // 형식이 맞지 않는 이벤트는 무시한다.
+    }
+  };
+  const stateListener = (event: MessageEvent) => {
+    const state = parse<LiveShowState>(event);
+    if (state) handlers.onState?.(state);
+  };
+  const chatListener = (event: MessageEvent) => {
+    const message = parse<ChatMessage>(event);
+    if (message) handlers.onChat?.(message);
+  };
+  if (handlers.onState) source.addEventListener('show-state', stateListener);
+  if (handlers.onChat) source.addEventListener('show-chat', chatListener);
+  source.onopen = () => handlers.onOpen?.();
+
+  return () => {
+    source.removeEventListener('show-state', stateListener);
+    source.removeEventListener('show-chat', chatListener);
     source.close();
   };
 }
