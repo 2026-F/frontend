@@ -13,7 +13,7 @@
 - 의존성 설치: `cd frontend` 후 `npm ci`. 개발 서버: `npm run dev`.
 - 문서의 명령어는 macOS 터미널과 Windows Git Bash 기준으로 작성한다.
 - 검사: `npm run lint`, `npm run build`. 별도 타입 검사: `npx tsc --noEmit`.
-- 현재 `npm test` 스크립트는 없다.
+- 화면 동작 회귀 검사: `npm run test:e2e`. Chromium 설치와 실행 위치는 README의 검증 항목을 따른다.
 - `npm run format`은 전체 파일을 수정하므로 단순 검증 목적으로 실행하지 않는다.
 - 방송은 IVS 스테이지 기반이다. 응답 타입이나 이벤트 계약은 백엔드 현재 구현과 함께 확인한다.
 
