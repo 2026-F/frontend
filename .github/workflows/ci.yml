@@ -37,3 +37,17 @@ jobs:
 
       - name: 빌드 (타입 체크 포함)
         run: npm run build
+
+      - name: Playwright Chromium 설치
+        run: npx playwright install --with-deps --only-shell chromium
+
+      - name: 화면 동작 회귀 테스트
+        run: npm run test:e2e
+
+      - name: 실패한 화면 테스트 기록 업로드
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-e2e-results
+          path: frontend/test-results/
+          if-no-files-found: ignore
