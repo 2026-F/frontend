@@ -26,21 +26,25 @@ function localDateTime(date: Date) {
 }
 
 /**
- * 내가 진행하는 예정, 방송 중 라이브에 이미 들어간 경매. 목록 API는 현재 작품만 주므로 상세를 받아 모은다.
- * 다른 라이브와의 중복은 서버가 최종 확인한다(409). 여기서는 고를 수 없게 미리 표시만 한다.
+ * 내가 진행하는 예정, 방송 중 라이브를 확인한다.
+ * - taken: 그 라이브에 이미 들어간 경매. 목록 API는 현재 작품만 주므로 상세를 받아 모은다.
+ * - liveShowId: 방송 중인 내 라이브. 진행자당 방송 중 라이브는 1개라 있으면 새로 만들 수 없다.
+ * 다른 라이브와의 중복, 방송 중 라이브 여부는 서버가 최종 확인한다(409). 여기서는 미리 표시만 한다.
  */
-async function takenAuctionIds(hostId: number | undefined, signal: AbortSignal) {
+async function myActiveShows(hostId: number | undefined, signal: AbortSignal) {
   const taken = new Set<number>();
-  if (hostId == null) return taken;
+  let liveShowId: number | null = null;
+  if (hostId == null) return { taken, liveShowId };
   try {
-    const shows = (await Promise.all([fetchLiveShows('SCHEDULED', signal), fetchLiveShows('LIVE', signal)])).flat();
-    const mine = shows.filter((show) => show.hostId === hostId);
+    const [scheduled, live] = await Promise.all([fetchLiveShows('SCHEDULED', signal), fetchLiveShows('LIVE', signal)]);
+    liveShowId = live.find((show) => show.hostId === hostId)?.id ?? null;
+    const mine = [...scheduled, ...live].filter((show) => show.hostId === hostId);
     const details = await Promise.all(mine.map((show) => fetchLiveShow(show.id, signal).catch(() => null)));
     details.forEach((detail) => detail?.lots.forEach((lot) => lot.status !== 'DONE' && taken.add(lot.auctionId)));
   } catch {
     // 표시용이라 실패해도 고르기는 막지 않는다.
   }
-  return taken;
+  return { taken, liveShowId };
 }
 
 /**
@@ -56,6 +60,7 @@ export default function LiveShowCreatePage() {
 
   const [candidates, setCandidates] = useState<Candidate[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [liveShowId, setLiveShowId] = useState<number | null>(null);
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -69,9 +74,9 @@ export default function LiveShowCreatePage() {
     const request = new AbortController();
     (async () => {
       try {
-        const [page, taken] = await Promise.all([
+        const [page, { taken, liveShowId: currentLiveId }] = await Promise.all([
           fetchMyArtworks({ size: 100 }, request.signal),
-          takenAuctionIds(member?.id, request.signal),
+          myActiveShows(member?.id, request.signal),
         ]);
         const withAuction = page.content.filter((artwork) => artwork.auctionId != null);
         const summaries = await Promise.all(
@@ -85,6 +90,7 @@ export default function LiveShowCreatePage() {
           }),
         );
         if (request.signal.aborted) return;
+        setLiveShowId(currentLiveId);
         setCandidates(
           summaries.filter(
             (item): item is Candidate =>
@@ -157,7 +163,8 @@ export default function LiveShowCreatePage() {
         scheduledAt: `${scheduledAt}:00`,
         lots: picked.map((p) => ({ auctionId: p.auctionId, durationMinutes: Number(p.durationMinutes) })),
       });
-      router.push(`/live/${show.id}/stream`);
+      // 만들기 화면을 history에 남기지 않는다. 진행자 화면에서 뒤로 가도 이 폼으로 돌아와 다시 만들지 않게 한다.
+      router.replace(`/live/${show.id}/stream`);
     } catch (e) {
       setError(errorMessage(e, '라이브를 만들지 못했습니다.'));
       setSubmitting(false);
@@ -185,6 +192,18 @@ export default function LiveShowCreatePage() {
         <p role="alert" className="mt-8 rounded-[14px] bg-surface-muted p-5 text-[14px]">
           판매자만 라이브를 만들 수 있습니다.
         </p>
+      ) : liveShowId != null ? (
+        <div className="mt-8">
+          <p role="alert" className="rounded-[14px] bg-surface-muted p-5 text-[14px] leading-6">
+            진행 중인 라이브가 있습니다. 방송을 종료한 뒤 새 라이브를 만들 수 있습니다.
+          </p>
+          <Link
+            href={`/live/${liveShowId}/stream`}
+            className="mt-4 flex h-12 items-center justify-center rounded-[10px] bg-copy-primary text-[15px] font-bold text-white"
+          >
+            진행 중인 라이브로 가기
+          </Link>
+        </div>
       ) : (
         <form onSubmit={handleSubmit} className="mt-6 space-y-6" noValidate>
           <label className="block">
