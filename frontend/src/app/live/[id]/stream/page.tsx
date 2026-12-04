@@ -8,6 +8,7 @@ import { endLiveShow, errorMessage, issueLiveShowToken, openNextLot, startLiveSh
 import { useAuth } from "@/lib/auth";
 import LiveBidBar from "@/components/live/LiveBidBar";
 import LiveChat from "@/components/live/LiveChat";
+import EndLiveConfirmDialog from "@/components/live/EndLiveConfirmDialog";
 import LivePortraitShell, { LiveBadge, LiveScrim } from "@/components/live/LivePortraitShell";
 import { lotLabel } from "@/components/live/lotLabel";
 import { useLiveShow } from "@/components/live/useLiveShow";
@@ -22,8 +23,16 @@ const PORTRAIT_VIDEO: MediaTrackConstraints = {
 // 뒤로 가기를 한 번 받아 내려고 현재 주소 위에 쌓는 history 항목 표시
 const LEAVE_GUARD_KEY = "liveShowLeaveGuard";
 
-/** 방송 중 진행자가 화면을 떠나려 할 때 어디로 가려던 것인지. history: 브라우저/기기 뒤로 가기, list: 상단 뒤로 버튼 */
-type LeaveTarget = "history" | "list";
+/**
+ * 종료 확인 창을 띄운 이유.
+ * end: 종료 버튼(이 화면에 남는다), history: 브라우저/기기 뒤로 가기, list: 상단 뒤로 버튼
+ */
+type EndConfirm = "end" | "history" | "list";
+
+const END_DESCRIPTION =
+  "종료하면 시청자 화면에서도 방송이 끝납니다. 아직 열지 않은 작품은 이 라이브에서 빠지고, 입찰 중인 작품은 마감 시각까지 입찰을 받습니다.";
+const LEAVE_DESCRIPTION =
+  "이 화면을 나가면 방송이 종료됩니다. 아직 열지 않은 작품은 이 라이브에서 빠지고, 입찰 중인 작품은 마감 시각까지 입찰을 받습니다.";
 
 class NotPublisherError extends Error {
   constructor() {
@@ -49,7 +58,7 @@ export default function LiveShowStreamPage() {
   const [error, setError] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [showShare, setShowShare] = useState(false);
-  const [leaveTarget, setLeaveTarget] = useState<LeaveTarget | null>(null);
+  const [endConfirm, setEndConfirm] = useState<EndConfirm | null>(null);
   // 방송을 끝내고 떠나는 중이면 그 뒤의 popstate는 막지 않는다.
   const leavingRef = useRef(false);
 
@@ -156,20 +165,6 @@ export default function LiveShowStreamPage() {
     }
   };
 
-  const handleEnd = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      setShow(await endLiveShow(showId));
-      leaveStage();
-      setShowShare(false);
-    } catch (e) {
-      setError(errorMessage(e, "방송 종료에 실패했습니다."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   // 화면을 떠나면 카메라와 스테이지 연결을 정리한다.
   useEffect(() => {
     return () => leaveStage();
@@ -192,7 +187,7 @@ export default function LiveShowStreamPage() {
     const onPopState = () => {
       if (leavingRef.current) return;
       pushGuard();
-      setLeaveTarget("history");
+      setEndConfirm("history");
     };
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
@@ -206,17 +201,27 @@ export default function LiveShowStreamPage() {
     };
   }, [guardLeave]);
 
-  const handleConfirmLeave = async () => {
-    const target = leaveTarget;
+  /** 확인 창에서 종료를 눌렀을 때만 종료 API를 부른다. 실패하면 방송과 송출을 그대로 두고 이 화면에 남는다. */
+  const handleConfirmEnd = async () => {
+    const target = endConfirm;
     setBusy(true);
     setError(null);
+    let ended;
     try {
-      await endLiveShow(showId);
+      ended = await endLiveShow(showId);
     } catch (e) {
       setError(errorMessage(e, "방송 종료에 실패했습니다. 다시 시도해 주세요."));
-      setLeaveTarget(null);
+      setEndConfirm(null);
       setBusy(false);
       void reload();
+      return;
+    }
+    if (target === "end") {
+      setShow(ended);
+      leaveStage();
+      setShowShare(false);
+      setEndConfirm(null);
+      setBusy(false);
       return;
     }
     leavingRef.current = true;
@@ -260,7 +265,7 @@ export default function LiveShowStreamPage() {
         {guardLeave ? (
           <button
             type="button"
-            onClick={() => setLeaveTarget("list")}
+            onClick={() => setEndConfirm("list")}
             aria-label="라이브 목록으로"
             className="-ml-1 grid h-9 w-9 place-items-center rounded-full bg-black/30"
           >
@@ -287,7 +292,7 @@ export default function LiveShowStreamPage() {
             </button>
             <button
               type="button"
-              onClick={handleEnd}
+              onClick={() => setEndConfirm("end")}
               disabled={busy}
               className="rounded-full bg-[#e0443e] px-3 py-1.5 text-xs font-semibold disabled:opacity-40"
             >
@@ -360,42 +365,14 @@ export default function LiveShowStreamPage() {
         />
       )}
 
-      {leaveTarget && guardLeave && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/60 px-6">
-          <div
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="leave-live-title"
-            aria-describedby="leave-live-desc"
-            className="w-full max-w-[320px] rounded-2xl bg-white p-5 text-copy-primary"
-          >
-            <p id="leave-live-title" className="text-base font-bold">
-              방송을 종료할까요?
-            </p>
-            <p id="leave-live-desc" className="mt-2 text-sm leading-6 text-copy-secondary">
-              이 화면을 나가면 방송이 종료됩니다. 아직 열지 않은 작품은 이 라이브에서 빠지고, 입찰 중인 작품은 마감 시각까지 입찰을 받습니다.
-            </p>
-            <div className="mt-5 flex gap-2">
-              <button
-                type="button"
-                onClick={() => setLeaveTarget(null)}
-                disabled={busy}
-                autoFocus
-                className="h-11 flex-1 rounded-[10px] border border-[#dedfd9] text-sm font-semibold disabled:opacity-40"
-              >
-                계속 방송
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmLeave}
-                disabled={busy}
-                className="h-11 flex-1 rounded-[10px] bg-[#e0443e] text-sm font-bold text-white disabled:opacity-40"
-              >
-                {busy ? "종료 중..." : "종료하고 나가기"}
-              </button>
-            </div>
-          </div>
-        </div>
+      {endConfirm && guardLeave && (
+        <EndLiveConfirmDialog
+          description={endConfirm === "end" ? END_DESCRIPTION : LEAVE_DESCRIPTION}
+          confirmLabel={endConfirm === "end" ? "종료" : "종료하고 나가기"}
+          busy={busy}
+          onCancel={() => setEndConfirm(null)}
+          onConfirm={handleConfirmEnd}
+        />
       )}
     </LivePortraitShell>
   );
