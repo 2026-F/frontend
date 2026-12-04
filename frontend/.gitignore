@@ -6,6 +6,9 @@
 /.next-dev/
 /out/
 
+# playwright
+/test-results/
+
 # production
 /build
 
