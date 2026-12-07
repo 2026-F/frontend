@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import type { Stage as IvsStage } from "amazon-ivs-web-broadcast";
 import { endLiveShow, errorMessage, issueLiveShowToken, openNextLot, startLiveShow } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import LiveBidBar from "@/components/live/LiveBidBar";
 import LiveChat from "@/components/live/LiveChat";
+import EndLiveConfirmDialog from "@/components/live/EndLiveConfirmDialog";
 import LivePortraitShell, { LiveBadge, LiveScrim } from "@/components/live/LivePortraitShell";
 import { lotLabel } from "@/components/live/lotLabel";
 import { useLiveShow } from "@/components/live/useLiveShow";
@@ -18,6 +19,20 @@ const PORTRAIT_VIDEO: MediaTrackConstraints = {
   height: { ideal: 1280 },
   aspectRatio: { ideal: 9 / 16 },
 };
+
+// 뒤로 가기를 한 번 받아 내려고 현재 주소 위에 쌓는 history 항목 표시
+const LEAVE_GUARD_KEY = "liveShowLeaveGuard";
+
+/**
+ * 종료 확인 창을 띄운 이유.
+ * end: 종료 버튼(이 화면에 남는다), history: 브라우저/기기 뒤로 가기, list: 상단 뒤로 버튼
+ */
+type EndConfirm = "end" | "history" | "list";
+
+const END_DESCRIPTION =
+  "종료하면 시청자 화면에서도 방송이 끝납니다. 아직 열지 않은 작품은 이 라이브에서 빠지고, 입찰 중인 작품은 마감 시각까지 입찰을 받습니다.";
+const LEAVE_DESCRIPTION =
+  "이 화면을 나가면 방송이 종료됩니다. 아직 열지 않은 작품은 이 라이브에서 빠지고, 입찰 중인 작품은 마감 시각까지 입찰을 받습니다.";
 
 class NotPublisherError extends Error {
   constructor() {
@@ -31,6 +46,7 @@ class NotPublisherError extends Error {
  */
 export default function LiveShowStreamPage() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
   const showId = Number(params.id);
   const { show, setShow, currentLot, loadFailed, notFound, reload } = useLiveShow(showId);
   const member = useAuth((state) => state.member);
@@ -42,6 +58,9 @@ export default function LiveShowStreamPage() {
   const [error, setError] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [showShare, setShowShare] = useState(false);
+  const [endConfirm, setEndConfirm] = useState<EndConfirm | null>(null);
+  // 방송을 끝내고 떠나는 중이면 그 뒤의 popstate는 막지 않는다.
+  const leavingRef = useRef(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<IvsStage | null>(null);
@@ -146,25 +165,78 @@ export default function LiveShowStreamPage() {
     }
   };
 
-  const handleEnd = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      setShow(await endLiveShow(showId));
-      leaveStage();
-      setShowShare(false);
-    } catch (e) {
-      setError(errorMessage(e, "방송 종료에 실패했습니다."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   // 화면을 떠나면 카메라와 스테이지 연결을 정리한다.
   useEffect(() => {
     return () => leaveStage();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /**
+   * 방송 중 진행자의 뒤로 가기를 가로채 방송 종료를 먼저 확인받는다.
+   * 현재 주소 위에 같은 주소의 history 항목을 하나 더 쌓아 두면 뒤로 가기는 그 항목만 지우고 이 화면에 남는다.
+   * 그때 항목을 다시 쌓고 확인 창을 띄운다. 확인하면 방송을 끝낸 뒤 쌓은 항목까지 두 칸 뒤로 간다.
+   * 새로고침이나 탭 닫기는 막을 수 없어 브라우저 기본 경고만 띄운다. 방송은 서버에서 계속 LIVE로 남는다.
+   */
+  const guardLeave = isHost && isLive;
+  useEffect(() => {
+    if (!guardLeave) return;
+    const pushGuard = () => {
+      if (!window.history.state?.[LEAVE_GUARD_KEY]) window.history.pushState({ [LEAVE_GUARD_KEY]: true }, "");
+    };
+    pushGuard();
+    const onPopState = () => {
+      if (leavingRef.current) return;
+      pushGuard();
+      setEndConfirm("history");
+    };
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("popstate", onPopState);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      window.removeEventListener("popstate", onPopState);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+    };
+  }, [guardLeave]);
+
+  /** 확인 창에서 종료를 눌렀을 때만 종료 API를 부른다. 실패하면 방송과 송출을 그대로 두고 이 화면에 남는다. */
+  const handleConfirmEnd = async () => {
+    const target = endConfirm;
+    setBusy(true);
+    setError(null);
+    let ended;
+    try {
+      ended = await endLiveShow(showId);
+    } catch (e) {
+      setError(errorMessage(e, "방송 종료에 실패했습니다. 다시 시도해 주세요."));
+      setEndConfirm(null);
+      setBusy(false);
+      void reload();
+      return;
+    }
+    if (target === "end") {
+      setShow(ended);
+      leaveStage();
+      setShowShare(false);
+      setEndConfirm(null);
+      setBusy(false);
+      return;
+    }
+    leavingRef.current = true;
+    leaveStage();
+    if (target === "history") {
+      const streamPath = window.location.pathname;
+      window.history.go(-2);
+      // 이 화면으로 바로 들어와 되돌아갈 곳이 없으면 그대로 남으므로 목록으로 보낸다.
+      window.setTimeout(() => {
+        if (window.location.pathname === streamPath) router.replace("/live");
+      }, 500);
+    } else {
+      router.replace("/live");
+    }
+  };
 
   const statusText = notFound
     ? "라이브를 찾을 수 없습니다."
@@ -190,11 +262,20 @@ export default function LiveShowStreamPage() {
       <LiveScrim />
 
       <div className="absolute inset-x-0 top-0 flex items-center gap-3 px-4 pt-[max(14px,env(safe-area-inset-top))]">
-        <Link href="/live" aria-label="라이브 목록으로" className="-ml-1 grid h-9 w-9 place-items-center rounded-full bg-black/30">
-          <svg viewBox="0 0 24 24" aria-hidden="true" className="h-5 w-5">
-            <path d="m15 5-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </Link>
+        {guardLeave ? (
+          <button
+            type="button"
+            onClick={() => setEndConfirm("list")}
+            aria-label="라이브 목록으로"
+            className="-ml-1 grid h-9 w-9 place-items-center rounded-full bg-black/30"
+          >
+            <BackIcon />
+          </button>
+        ) : (
+          <Link href="/live" aria-label="라이브 목록으로" className="-ml-1 grid h-9 w-9 place-items-center rounded-full bg-black/30">
+            <BackIcon />
+          </Link>
+        )}
         <LiveBadge live={isLive && publishing} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{show?.title ?? "라이브"}</p>
@@ -211,7 +292,7 @@ export default function LiveShowStreamPage() {
             </button>
             <button
               type="button"
-              onClick={handleEnd}
+              onClick={() => setEndConfirm("end")}
               disabled={busy}
               className="rounded-full bg-[#e0443e] px-3 py-1.5 text-xs font-semibold disabled:opacity-40"
             >
@@ -283,6 +364,24 @@ export default function LiveShowStreamPage() {
           }
         />
       )}
+
+      {endConfirm && guardLeave && (
+        <EndLiveConfirmDialog
+          description={endConfirm === "end" ? END_DESCRIPTION : LEAVE_DESCRIPTION}
+          confirmLabel={endConfirm === "end" ? "종료" : "종료하고 나가기"}
+          busy={busy}
+          onCancel={() => setEndConfirm(null)}
+          onConfirm={handleConfirmEnd}
+        />
+      )}
     </LivePortraitShell>
+  );
+}
+
+function BackIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-5 w-5">
+      <path d="m15 5-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }

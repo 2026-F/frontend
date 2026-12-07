@@ -64,7 +64,7 @@ ArtBid: 신진작가와 초보 컬렉터를 위한 미술품 경매 웹앱
 | 3D/AR | Google model-viewer | 작품 모델 표시와 지원 기기의 AR 진입 |
 | 코드 검사와 포맷 | ESLint, Prettier | 코드 규칙 검사와 포맷 정리 |
 | 실행 환경 | Node.js 20, npm | CI 기준 런타임과 의존성 관리 |
-| CI | GitHub Actions | lint와 build 검증 |
+| CI | GitHub Actions | lint, build, Playwright 화면 동작 테스트 |
 
 선언된 버전은 [package.json](frontend/package.json), 실제 설치 버전은 [package-lock.json](frontend/package-lock.json)을 기준으로 확인한다.
 
@@ -119,7 +119,17 @@ npm run build
 ```
 
 필요한 경우 별도 타입 검사는 `npx tsc --noEmit`으로 수행한다.
-현재 `npm test` 스크립트는 없다. `npm run format`은 파일을 변경하므로 검사 전용 명령으로 사용하지 않는다.
+`npm run format`은 파일을 변경하므로 검사 전용 명령으로 사용하지 않는다.
+
+화면 동작 테스트는 Playwright Chromium으로 실행한다. 브라우저 설치 후 로컬과 CI에서 같은 실행 명령을 사용한다.
+
+```sh
+npx playwright install --only-shell chromium
+npm run test:e2e
+```
+
+테스트가 `127.0.0.1:3100`에서 Next.js를 시작하고 API 응답을 가로채므로 백엔드는 실행할 필요가 없다.
+실패한 시나리오와 검증 결과는 터미널에 표시되며, 실패 추적 파일은 `frontend/test-results/`에 저장된다.
 
 - UI 변경은 해당 화면, 주요 상호작용, 오류 상태를 확인한다.
 - 카메라는 HTTPS 또는 localhost에서 검증한다. 권한 거부 시 앨범 사진 선택 흐름도 확인한다.
@@ -127,7 +137,7 @@ npm run build
 - 모바일 제스처, 이미지 공유, AR은 실제 기기 검증 여부를 따로 보고한다.
 - AWS 방송과 실제 API 연동을 확인하지 못했다면 이유와 후속 확인 방법을 적는다.
 
-CI는 Node.js 20에서 `npm ci`, lint, build를 실행한다.
+CI는 Node.js 20에서 `npm ci`, lint, build, 화면 동작 테스트를 실행한다. 테스트 실패 시 추적 파일을 Actions 아티팩트에서 확인할 수 있다.
 현재 경로 필터 때문에 루트 문서만 수정한 PR은 프론트 CI가 실행되지 않을 수 있다.
 문서 변경의 검증은 링크, 명령과 실행 위치, 현재 코드와의 일치를 기준으로 한다.
 
