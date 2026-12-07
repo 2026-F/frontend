@@ -5,10 +5,11 @@ import AuctionListClient from '@/components/AuctionListClient';
 import DataNotice from '@/components/DataNotice';
 export const dynamic = 'force-dynamic';
 export default async function AuctionsPage({
-  searchParams,
+  searchParams: searchParamsPromise,
 }: {
-  searchParams?: { page?: string; size?: string };
+  searchParams: Promise<{ page?: string; size?: string }>;
 }) {
+  const searchParams = await searchParamsPromise;
   const query = pageParams(searchParams);
   let page;
   try {

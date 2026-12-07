@@ -11,11 +11,11 @@ import type { ArtworkDetail } from '@/types';
 export const dynamic = 'force-dynamic';
 
 type ArtworkSpacePreviewPageProps = {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 };
 
 export default async function ArtworkSpacePreviewPage({ params }: ArtworkSpacePreviewPageProps) {
-  const artworkId = Number(params.id);
+  const artworkId = Number((await params).id);
   if (!Number.isInteger(artworkId) || artworkId <= 0) notFound();
 
   let artwork: ArtworkDetail;

@@ -27,7 +27,7 @@ export default function AuctionListClient({ initialPage }: { initialPage: PageRe
   );
   const [clockFailed, setClockFailed] = useState(false);
   const [pending, setPending] = useState(false);
-  const requestRef = useRef<AbortController>();
+  const requestRef = useRef<AbortController | undefined>(undefined);
 
   const refresh = useCallback(async (clockOnly = false) => {
     if (requestRef.current) return;

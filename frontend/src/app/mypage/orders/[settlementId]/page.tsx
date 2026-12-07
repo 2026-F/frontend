@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { use, useCallback, useEffect, useState } from 'react';
 import { fetchSettlement } from '@/lib/api';
 import type { Settlement } from '@/types';
 import {
@@ -16,9 +16,10 @@ import OrderShipment from './OrderShipment';
 
 const forbidden = { message: '낙찰자 본인만 주문 상세를 볼 수 있습니다.' };
 
-export default function OrderDetailPage({ params }: { params: { settlementId: string } }) {
-  const settlementId = Number(params.settlementId);
-  const validId = /^[1-9]\d*$/.test(params.settlementId) && Number.isSafeInteger(settlementId);
+export default function OrderDetailPage({ params }: { params: Promise<{ settlementId: string }> }) {
+  const { settlementId: rawSettlementId } = use(params);
+  const settlementId = Number(rawSettlementId);
+  const validId = /^[1-9]\d*$/.test(rawSettlementId) && Number.isSafeInteger(settlementId);
 
   return (
     <OrderPage title="주문 상세" back={{ href: '/mypage/orders', label: '주문 및 배송 현황' }}>

@@ -87,3 +87,11 @@ test('주문 목록 조회 실패 후 다시 시도하면 낙찰 주문이 표�
   );
   await expect(alert).toHaveCount(0);
 });
+
+test('주문 상세에서 URL의 주문 번호로 정보를 조회한다', async ({ page }) => {
+  await page.route(`/api/settlements/${settlement.id}`, (route) => route.fulfill({ json: settlement }));
+  await page.route(`/api/settlements/${settlement.id}/shipment`, (route) => route.fulfill({ status: 404, json: {} }));
+  await page.goto(`/mypage/orders/${settlement.id}`);
+  await expect(page.getByRole('region', { name: '주문 정보' })).toBeVisible();
+  await expect(page.getByText('115,000원').first()).toBeVisible();
+});
