@@ -1,8 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchLiveShow, subscribeLiveShow } from "@/lib/api";
-import type { LiveShowDetail } from "@/types";
+import type { LiveShowDetail, LiveShowState } from "@/types";
+
+function applyShowState(show: LiveShowDetail, state: LiveShowState): LiveShowDetail {
+  return {
+    ...show,
+    status: state.status,
+    currentLotId: state.currentLotId,
+    lots: state.currentLot
+      ? show.lots.map((lot) => (lot.lotId === state.currentLot?.lotId ? state.currentLot : lot))
+      : show.lots,
+  };
+}
 
 /**
  * 라이브 편성 정보와 실시간 상태. 처음에 상세를 불러오고, SSE show-state가 오면 상세를 다시 받는다.
@@ -13,13 +24,21 @@ export function useLiveShow(showId: number) {
   const [show, setShow] = useState<LiveShowDetail | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [notFound, setNotFound] = useState(false);
+  const detailRequest = useRef<AbortController | null>(null);
+  const endedEvent = useRef<LiveShowState | null>(null);
 
   const reload = useCallback(
     async (signal?: AbortSignal) => {
       try {
         const detail = await fetchLiveShow(showId, signal);
         if (signal?.aborted) return;
-        setShow(detail);
+        const ended = endedEvent.current;
+        setShow((current) => {
+          if (detail.status === "ENDED") return detail;
+          // 종료 이벤트보다 늦게 도착한 상세 응답으로 방송을 다시 열지 않는다.
+          if (current?.id === detail.id && current.status === "ENDED") return current;
+          return ended?.showId === detail.id ? applyShowState(detail, ended) : detail;
+        });
         setLoadFailed(false);
         setNotFound(false);
       } catch (error: any) {
@@ -37,34 +56,40 @@ export function useLiveShow(showId: number) {
       return;
     }
     const request = new AbortController();
+    detailRequest.current = request;
+    endedEvent.current = null;
     setShow(null);
+    setLoadFailed(false);
+    setNotFound(false);
     void reload(request.signal);
+    return () => request.abort();
+  }, [showId, reload]);
+
+  const currentShow = show?.id === showId ? show : null;
+  const subscribe = currentShow ? currentShow.status !== "ENDED" : loadFailed;
+  useEffect(() => {
+    if (!subscribe || !Number.isFinite(showId)) return;
+    const request = new AbortController();
     const unsubscribe = subscribeLiveShow(showId, {
       onState: (state) => {
-        if (state.showId !== showId) return;
+        if (request.signal.aborted || state.showId !== showId) return;
+        if (state.status === "ENDED") endedEvent.current = state;
         // 상태와 현재 작품은 바로 반영하고, 나머지 작품 상태는 상세를 다시 받아 맞춘다.
         setShow((current) =>
-          current
-            ? {
-                ...current,
-                status: state.status,
-                currentLotId: state.currentLotId,
-                lots: state.currentLot
-                  ? current.lots.map((lot) => (lot.lotId === state.currentLot?.lotId ? state.currentLot : lot))
-                  : current.lots,
-              }
+          current?.id === showId && current.status !== "ENDED"
+            ? applyShowState(current, state)
             : current,
         );
-        void reload(request.signal);
+        if (detailRequest.current) void reload(detailRequest.current.signal);
       },
     });
     return () => {
       request.abort();
       unsubscribe();
     };
-  }, [showId, reload]);
+  }, [showId, reload, subscribe]);
 
-  const currentLot = show?.lots.find((lot) => lot.lotId === show.currentLotId) ?? null;
+  const currentLot = currentShow?.lots.find((lot) => lot.lotId === currentShow.currentLotId) ?? null;
 
-  return { show, setShow, currentLot, loadFailed, notFound, reload };
+  return { show: currentShow, setShow, currentLot, loadFailed, notFound, reload };
 }
