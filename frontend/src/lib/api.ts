@@ -65,10 +65,51 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// 다른 기기에서 같은 계정으로 로그인하면 백엔드가 이전 토큰을 401 { code: 'SESSION_REPLACED' }로 거절한다.
+// (백엔드 중복 로그인 차단: 나중 로그인 우선)
+export const SESSION_REPLACED_CODE = 'SESSION_REPLACED';
+// 로그인 화면이 안내 문구를 띄울 때 보는 주소 값. 토큰 같은 민감정보는 넣지 않는다.
+export const SESSION_REPLACED_REASON = 'session-replaced';
+
+// 한 화면에서 여러 요청이 동시에 SESSION_REPLACED를 받아도 정리와 이동은 한 번만 한다.
+let sessionReplacedHandled = false;
+
+/** 세션이 다른 기기 로그인으로 끝났다는 401 응답인지 */
+export function isSessionReplaced(error: unknown): boolean {
+  return (
+    axios.isAxiosError(error) &&
+    error.response?.status === 401 &&
+    (error.response.data as { code?: string } | undefined)?.code === SESSION_REPLACED_CODE
+  );
+}
+
+/**
+ * 저장된 로그인 정보를 지우고 로그인 화면으로 보낸다.
+ * - accessToken: 요청 인터셉터가 읽는 키. 지우지 않으면 옛 토큰이 계속 붙어 모든 요청이 401이 된다.
+ * - artbid-auth: zustand persist 저장소(lib/auth.ts). 새로고침 후에도 로그인 상태로 복원되지 않게 같이 지운다.
+ * lib/auth.ts는 클라이언트 전용 모듈이라 서버에서도 쓰이는 이 파일에서 가져오지 않고 저장 키를 직접 지운다.
+ * 페이지를 새로 불러오므로 메모리의 로그인 상태와 실시간 연결(SSE)도 함께 정리된다.
+ */
+function handleSessionReplaced() {
+  if (sessionReplacedHandled) return;
+  sessionReplacedHandled = true;
+  try {
+    window.localStorage.removeItem('accessToken');
+    window.localStorage.removeItem('artbid-auth');
+  } catch {
+    // 저장소 접근이 막힌 환경이어도 로그인 화면 이동은 진행한다.
+  }
+  window.location.replace(`/login?reason=${SESSION_REPLACED_REASON}`);
+}
+
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    // 공통 에러 처리(401 리다이렉트 등)는 백엔드 응답 포맷이 정해지면 여기서 구현
+    // 서버 렌더링 중에는 브라우저 저장소와 화면 이동이 없으므로 브라우저에서만 처리한다.
+    if (typeof window !== 'undefined' && isSessionReplaced(error)) {
+      handleSessionReplaced();
+    }
+    // 호출한 화면의 기존 에러 처리는 그대로 동작하게 에러를 넘긴다.
     return Promise.reject(error);
   },
 );
