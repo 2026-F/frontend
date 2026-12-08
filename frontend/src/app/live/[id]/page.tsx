@@ -16,7 +16,7 @@ import { useStageViewer } from "@/components/live/useStageViewer";
 export default function LiveShowWatchPage() {
   const params = useParams<{ id: string }>();
   const showId = Number(params.id);
-  const { show, currentLot, loadFailed, notFound } = useLiveShow(showId);
+  const { show, currentLot, isEnded, loadFailed, notFound } = useLiveShow(showId);
 
   const isLive = show?.status === "LIVE";
   const hostReconnecting = isLive && show?.hostReconnecting === true;
@@ -34,16 +34,16 @@ export default function LiveShowWatchPage() {
   }, [currentLotId, firstLotId]);
   const selectedLot = show?.lots.find((lot) => lot.lotId === selectedLotId) ?? currentLot ?? show?.lots[0] ?? null;
 
-  const statusText = notFound
-    ? "라이브를 찾을 수 없습니다."
-    : loadFailed && !show
-      ? "라이브 정보를 불러오지 못했습니다."
-      : !show
-        ? "불러오는 중..."
-        : show.status === "SCHEDULED"
-          ? "아직 방송이 시작되지 않았습니다."
-          : show.status === "ENDED"
-            ? "방송이 끝났습니다."
+  const statusText = isEnded
+    ? "방송이 종료됐어요"
+    : notFound
+      ? "라이브를 찾을 수 없습니다."
+      : loadFailed && !show
+        ? "라이브 정보를 불러오지 못했습니다."
+        : !show
+          ? "불러오는 중..."
+          : show.status === "SCHEDULED"
+            ? "아직 방송이 시작되지 않았습니다."
             : failed
               ? "방송에 연결하지 못했습니다."
               : disconnected
@@ -71,7 +71,7 @@ export default function LiveShowWatchPage() {
             </p>
           )}
         </div>
-        {playing && (
+        {isLive && playing && (
           <button
             type="button"
             onClick={() => setMuted((value) => !value)}
@@ -93,6 +93,7 @@ export default function LiveShowWatchPage() {
       {show && (
         <LiveChat
           channel={{ kind: "show", id: show.id }}
+          enabled={!isEnded}
           above={
             <>
               <LiveLotTabs

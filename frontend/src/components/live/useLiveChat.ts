@@ -67,7 +67,7 @@ function sendErrorMessage(error: any) {
  * 라이브 채팅. 최근 대화를 불러오고 SSE로 새 메시지를 받는다.
  * 내가 보낸 메시지는 전송 응답과 SSE 양쪽으로 오므로 id로 합친다.
  */
-export function useLiveChat(channel: ChatChannel) {
+export function useLiveChat(channel: ChatChannel, enabled: boolean) {
   const { kind, id } = channel;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -75,10 +75,13 @@ export function useLiveChat(channel: ChatChannel) {
   const [sendError, setSendError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!enabled) return;
+
     let active = true;
     const request = new AbortController();
 
     const loadRecent = async () => {
+      if (!active) return;
       try {
         const recent = await channelApi(kind, id).fetchRecent(request.signal);
         if (!active) return;
@@ -104,13 +107,13 @@ export function useLiveChat(channel: ChatChannel) {
       request.abort();
       unsubscribe();
     };
-  }, [kind, id]);
+  }, [kind, id, enabled]);
 
   /** 보냈으면 true. 실패하면 sendError에 안내 문구가 들어간다. */
   const send = useCallback(
     async (content: string) => {
       const trimmed = content.trim();
-      if (!trimmed) return false;
+      if (!enabled || !trimmed) return false;
       setSending(true);
       setSendError(null);
       try {
@@ -124,7 +127,7 @@ export function useLiveChat(channel: ChatChannel) {
         setSending(false);
       }
     },
-    [kind, id],
+    [kind, id, enabled],
   );
 
   return { messages, loadFailed, sending, sendError, send };
