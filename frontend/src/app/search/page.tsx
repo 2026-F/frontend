@@ -8,10 +8,11 @@ export const dynamic = 'force-dynamic';
 
 // 작품 목록 API(GET /api/artworks)의 keyword로 검색한다. 공개 상태 작품만 나온다.
 export default async function SearchPage({
-  searchParams,
+  searchParams: searchParamsPromise,
 }: {
-  searchParams?: { q?: string; page?: string; size?: string };
+  searchParams: Promise<{ q?: string; page?: string; size?: string }>;
 }) {
+  const searchParams = await searchParamsPromise;
   const keyword = searchParams?.q?.trim() ?? '';
   let page;
   let failure;

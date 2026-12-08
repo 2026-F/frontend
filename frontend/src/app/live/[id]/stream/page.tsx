@@ -46,8 +46,11 @@ class NotPublisherError extends Error {
  */
 export default function LiveShowStreamPage() {
   const params = useParams<{ id: string }>();
+  return <LiveShowStream key={params.id} showId={Number(params.id)} />;
+}
+
+function LiveShowStream({ showId }: { showId: number }) {
   const router = useRouter();
-  const showId = Number(params.id);
   const { show, setShow, currentLot, loadFailed, notFound, reload } = useLiveShow(showId);
   const member = useAuth((state) => state.member);
 
@@ -63,6 +66,7 @@ export default function LiveShowStreamPage() {
   const leavingRef = useRef(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
+  const attemptRef = useRef<AbortController | null>(null);
   const stageRef = useRef<IvsStage | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
 
@@ -78,6 +82,7 @@ export default function LiveShowStreamPage() {
   };
 
   const leaveStage = () => {
+    attemptRef.current?.abort();
     stageRef.current?.leave();
     stageRef.current = null;
     stopCamera();
@@ -85,19 +90,25 @@ export default function LiveShowStreamPage() {
   };
 
   // 카메라와 마이크는 버튼을 누른 뒤에 연다.
-  const openCamera = async () => {
+  const openCamera = async (signal: AbortSignal) => {
     if (mediaStreamRef.current) return mediaStreamRef.current;
     const mediaStream = await navigator.mediaDevices.getUserMedia({ video: PORTRAIT_VIDEO, audio: true });
+    if (signal.aborted) {
+      mediaStream.getTracks().forEach((track) => track.stop());
+      signal.throwIfAborted();
+    }
     mediaStreamRef.current = mediaStream;
     if (videoRef.current) videoRef.current.srcObject = mediaStream;
     return mediaStream;
   };
 
-  const joinAsPublisher = async (mediaStream: MediaStream) => {
+  const joinAsPublisher = async (mediaStream: MediaStream, signal: AbortSignal) => {
     const { Stage, LocalStageStream, SubscribeType } = await import("amazon-ivs-web-broadcast");
+    signal.throwIfAborted();
     const localVideo = new LocalStageStream(mediaStream.getVideoTracks()[0]);
     const localAudio = new LocalStageStream(mediaStream.getAudioTracks()[0]);
     const { token, role } = await issueLiveShowToken(showId);
+    signal.throwIfAborted();
     if (role !== "PUBLISH") throw new NotPublisherError();
 
     const stage = new Stage(token, {
@@ -107,6 +118,7 @@ export default function LiveShowStreamPage() {
     });
     stageRef.current = stage;
     await stage.join();
+    signal.throwIfAborted();
     setPublishing(true);
   };
 
@@ -120,35 +132,31 @@ export default function LiveShowStreamPage() {
     return errorMessage(e, fallback);
   };
 
-  const handleStart = async () => {
+  const connectPublisher = async (start: boolean) => {
+    if (attemptRef.current) return;
+    const attempt = new AbortController();
+    attemptRef.current = attempt;
     setBusy(true);
     setError(null);
     try {
-      // 카메라를 먼저 열어, 권한이 없으면 방송(유료 스테이지)을 만들지 않는다.
-      const mediaStream = await openCamera();
-      const started = await startLiveShow(showId);
-      setShow(started);
-      await joinAsPublisher(mediaStream);
+      const mediaStream = await openCamera(attempt.signal);
+      attempt.signal.throwIfAborted();
+      if (start) {
+        const started = await startLiveShow(showId);
+        attempt.signal.throwIfAborted();
+        setShow(started);
+      }
+      await joinAsPublisher(mediaStream, attempt.signal);
     } catch (e) {
-      setError(describeError(e, "방송 시작에 실패했습니다."));
-      if (!stageRef.current) stopCamera();
-      void reload();
+      if (attempt.signal.aborted) return;
+      setError(describeError(e, start ? "방송 시작에 실패했습니다." : "송출을 다시 연결하지 못했습니다."));
+      leaveStage();
+      if (start) void reload();
     } finally {
-      setBusy(false);
-    }
-  };
-
-  // 이미 방송 중인 라이브에 다시 들어왔을 때(새로고침 등) 송출만 다시 연결한다.
-  const handleRejoin = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await joinAsPublisher(await openCamera());
-    } catch (e) {
-      setError(describeError(e, "송출을 다시 연결하지 못했습니다."));
-      if (!stageRef.current) stopCamera();
-    } finally {
-      setBusy(false);
+      if (attemptRef.current === attempt) {
+        attemptRef.current = null;
+        setBusy(false);
+      }
     }
   };
 
@@ -315,12 +323,12 @@ export default function LiveShowStreamPage() {
         <div className="absolute inset-x-6 top-1/3 flex flex-col items-center gap-4 text-center">
           <p className="text-sm text-white/80">{statusText}</p>
           {isHost && show?.status === "SCHEDULED" && (
-            <button type="button" onClick={handleStart} disabled={busy} className="btn-primary">
+            <button type="button" onClick={() => void connectPublisher(true)} disabled={busy} className="btn-primary">
               {busy ? "준비 중..." : "방송 시작"}
             </button>
           )}
           {isHost && isLive && !publishing && (
-            <button type="button" onClick={handleRejoin} disabled={busy} className="btn-primary">
+            <button type="button" onClick={() => void connectPublisher(false)} disabled={busy} className="btn-primary">
               {busy ? "연결 중..." : "송출 다시 연결"}
             </button>
           )}

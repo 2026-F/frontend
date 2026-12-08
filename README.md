@@ -63,7 +63,7 @@ ArtBid: 신진작가와 초보 컬렉터를 위한 미술품 경매 웹앱
 | 라이브 방송 | Amazon IVS Web Broadcast SDK | IVS Real-Time 스테이지 참여와 방송 |
 | 3D/AR | Google model-viewer | 작품 모델 표시와 지원 기기의 AR 진입 |
 | 코드 검사와 포맷 | ESLint, Prettier | 코드 규칙 검사와 포맷 정리 |
-| 실행 환경 | Node.js 20, npm | CI 기준 런타임과 의존성 관리 |
+| 실행 환경 | Node.js 24, npm | CI 기준 런타임과 의존성 관리 |
 | CI | GitHub Actions | lint, build, Playwright 화면 동작 테스트 |
 
 선언된 버전은 [package.json](frontend/package.json), 실제 설치 버전은 [package-lock.json](frontend/package-lock.json)을 기준으로 확인한다.
@@ -137,7 +137,7 @@ npm run test:e2e
 - 모바일 제스처, 이미지 공유, AR은 실제 기기 검증 여부를 따로 보고한다.
 - AWS 방송과 실제 API 연동을 확인하지 못했다면 이유와 후속 확인 방법을 적는다.
 
-CI는 Node.js 20에서 `npm ci`, lint, build, 화면 동작 테스트를 실행한다. 테스트 실패 시 추적 파일을 Actions 아티팩트에서 확인할 수 있다.
+CI는 Node.js 24에서 `npm ci`, lint, build, 화면 동작 테스트를 실행한다. 테스트 실패 시 추적 파일을 Actions 아티팩트에서 확인할 수 있다.
 현재 경로 필터 때문에 루트 문서만 수정한 PR은 프론트 CI가 실행되지 않을 수 있다.
 문서 변경의 검증은 링크, 명령과 실행 위치, 현재 코드와의 일치를 기준으로 한다.
 

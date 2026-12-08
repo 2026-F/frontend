@@ -15,7 +15,10 @@ import { useStageViewer } from "@/components/live/useStageViewer";
 /** 라이브 편성 시청 화면. 영상 위에 작품 차례 탭, 고른 작품의 카드와 입찰 시트, 채팅을 겹친다. */
 export default function LiveShowWatchPage() {
   const params = useParams<{ id: string }>();
-  const showId = Number(params.id);
+  return <LiveShowWatch key={params.id} showId={Number(params.id)} />;
+}
+
+function LiveShowWatch({ showId }: { showId: number }) {
   const { show, currentLot, isEnded, loadFailed, notFound } = useLiveShow(showId);
 
   const isLive = show?.status === "LIVE";

@@ -17,8 +17,7 @@ import type { ArtworkDetail, Auction } from '@/types';
 export const dynamic = 'force-dynamic';
 
 type ArtworkDetailPageProps = {
-  params: { id: string };
-  searchParams?: { auctionId?: string };
+  params: Promise<{ id: string }>;
 };
 
 function dimensionsOf(artwork: ArtworkDetail) {
@@ -35,7 +34,7 @@ function auctionState(auction: Auction) {
 }
 
 export default async function ArtworkDetailPage({ params }: ArtworkDetailPageProps) {
-  const artworkId = Number(params.id);
+  const artworkId = Number((await params).id);
   if (!Number.isInteger(artworkId) || artworkId <= 0) notFound();
 
   let artwork: ArtworkDetail;
