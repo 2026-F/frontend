@@ -13,8 +13,6 @@ export function useStageViewer(issueToken: () => Promise<StageToken>, active: bo
   const [playing, setPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
   const [disconnected, setDisconnected] = useState(false);
-  const issueTokenRef = useRef(issueToken);
-  issueTokenRef.current = issueToken;
 
   useEffect(() => {
     if (!active) {
@@ -29,7 +27,7 @@ export function useStageViewer(issueToken: () => Promise<StageToken>, active: bo
 
     const join = async () => {
       try {
-        const { token } = await issueTokenRef.current();
+        const { token } = await issueToken();
         if (cancelled) return;
         const { Stage, SubscribeType, StageEvents } = await import("amazon-ivs-web-broadcast");
         if (cancelled) return;
@@ -78,7 +76,7 @@ export function useStageViewer(issueToken: () => Promise<StageToken>, active: bo
       if (video) video.srcObject = null;
       setPlaying(false);
     };
-  }, [active, key]);
+  }, [active, key, issueToken]);
 
   return { videoRef, playing, failed, disconnected };
 }

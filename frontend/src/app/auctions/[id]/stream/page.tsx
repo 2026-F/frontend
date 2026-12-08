@@ -24,7 +24,10 @@ const PORTRAIT_VIDEO: MediaTrackConstraints = {
 export default function StreamManagePage() {
   // URL이 /auctions/1/stream 이면 params.id === "1" (문자열)이 들어옴.
   const params = useParams<{ id: string }>();
-  const auctionId = Number(params.id);
+  return <AuctionStream key={params.id} auctionId={Number(params.id)} />;
+}
+
+function AuctionStream({ auctionId }: { auctionId: number }) {
   const router = useRouter();
 
   const [stream, setStream] = useState<Livestream | null>(null);
@@ -35,6 +38,7 @@ export default function StreamManagePage() {
   const [endConfirm, setEndConfirm] = useState<"end" | "leave" | null>(null);
 
   const videoRef = useRef<HTMLVideoElement>(null);
+  const attemptRef = useRef<AbortController | null>(null);
   const stageRef = useRef<IvsStage | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
 
@@ -44,10 +48,15 @@ export default function StreamManagePage() {
 
   // 스테이지에 PUBLISH로 들어간다: 카메라·마이크를 잡고, 참여 토큰을 받아 join한다.
   // 남의 영상은 받을 필요가 없으니(자기 화면만 쏘면 됨) shouldSubscribeToParticipant는 NONE.
-  const joinStageAsPublisher = async () => {
+  const joinStageAsPublisher = async (signal: AbortSignal) => {
     const { Stage, LocalStageStream, SubscribeType } = await import("amazon-ivs-web-broadcast");
 
+    signal.throwIfAborted();
     const mediaStream = await navigator.mediaDevices.getUserMedia({ video: PORTRAIT_VIDEO, audio: true });
+    if (signal.aborted) {
+      mediaStream.getTracks().forEach(track => track.stop());
+      signal.throwIfAborted();
+    }
     mediaStreamRef.current = mediaStream;
     if (videoRef.current) {
       videoRef.current.srcObject = mediaStream;
@@ -60,6 +69,7 @@ export default function StreamManagePage() {
 
     const { token } = await issueStageToken(auctionId);
 
+    signal.throwIfAborted();
     const strategy = {
       stageStreamsToPublish: () => [localVideo, localAudio],
       shouldPublishParticipant: () => true,
@@ -72,6 +82,7 @@ export default function StreamManagePage() {
   };
 
   const leaveStage = () => {
+    attemptRef.current?.abort();
     stageRef.current?.leave();
     stageRef.current = null;
     mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
@@ -82,15 +93,22 @@ export default function StreamManagePage() {
   };
 
   const handleStart = async () => {
+    if (attemptRef.current) return;
+    const attempt = new AbortController();
+    attemptRef.current = attempt;
     setLoading(true);
     setError(null);
     try {
       const data = await startStream(auctionId);
+      attempt.signal.throwIfAborted();
       setStream(data);
-      await joinStageAsPublisher();
+      await joinStageAsPublisher(attempt.signal);
     } catch (e: any) {
+      if (attempt.signal.aborted) return;
+      leaveStage();
       setError(e.response?.data?.message ?? "방송 시작에 실패했습니다.");
     } finally {
+      attemptRef.current = null;
       setLoading(false);
     }
   };
