@@ -9,10 +9,11 @@ import DataNotice from '@/components/DataNotice';
 import type { ArtworkCategory } from '@/types';
 export const dynamic = 'force-dynamic';
 export default async function CategoriesPage({
-  searchParams,
+  searchParams: searchParamsPromise,
 }: {
-  searchParams?: { category?: string; page?: string; size?: string };
+  searchParams: Promise<{ category?: string; page?: string; size?: string }>;
 }) {
+  const searchParams = await searchParamsPromise;
   const category = Object.prototype.hasOwnProperty.call(
     CATEGORY_LABELS,
     searchParams?.category ?? '',

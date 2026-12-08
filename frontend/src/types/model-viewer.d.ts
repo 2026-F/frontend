@@ -3,7 +3,7 @@
 // "이런 태그가 있고 이런 속성을 받는다"고 미리 알려줘야 함.
 import type { DetailedHTMLProps, HTMLAttributes } from "react";
 
-declare global {
+declare module "react" {
   namespace JSX {
     interface IntrinsicElements {
       "model-viewer": DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & {

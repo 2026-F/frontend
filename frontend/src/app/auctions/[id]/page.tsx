@@ -10,8 +10,8 @@ import BidPanel from '@/components/BidPanel';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AuctionDetailPage({ params }: { params: { id: string } }) {
-  const id = Number(params.id);
+export default async function AuctionDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const id = Number((await params).id);
   if (!Number.isSafeInteger(id) || id <= 0) notFound();
   let lot;
   try {

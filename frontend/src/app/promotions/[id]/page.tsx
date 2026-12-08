@@ -7,8 +7,8 @@ export function generateStaticParams() {
   return PROMOTIONS.map((promotion) => ({ id: promotion.id }));
 }
 
-export default function PromotionPage({ params }: { params: { id: string } }) {
-  const promotion = getPromotion(params.id);
+export default async function PromotionPage({ params }: { params: Promise<{ id: string }> }) {
+  const promotion = getPromotion((await params).id);
   if (!promotion) notFound();
 
   return (
