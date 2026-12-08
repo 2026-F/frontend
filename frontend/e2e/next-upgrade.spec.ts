@@ -51,5 +51,5 @@ test('시청 중 방송이 종료되면 연결 실패 안내를 종료 안내로
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('fixture-state', {
     detail: { showId: 42, status: 'ENDED', currentLotId: null },
   })));
-  await expect(page.getByText('방송이 끝났습니다.')).toBeVisible();
+  await expect(page.getByText('방송이 종료됐어요')).toBeVisible();
 });
