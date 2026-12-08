@@ -227,14 +227,22 @@ export async function login(email: string, password: string): Promise<LoginRespo
 
 /**
  * 회원가입
- * POST /api/auth/signup  body: { email, password, name }
- * 성공하면 201 Created + 가입된 회원 정보 { id, email, name, role }
+ * POST /api/auth/signup  body: { email, password, name, nickname? }
+ * 성공하면 201 Created + 가입된 회원 정보 { id, email, name, nickname, role }
+ * nickname은 선택. 비워 두면 서버가 랜덤 닉네임(예: 불타는너구리1234)을 만든다.
  * 이미 가입된 이메일이면 404 + "이미 가입된 이메일입니다: ..." 문자열
  * 주의: 가입만 될 뿐 토큰은 안 줌 → 가입 후 로그인을 한 번 더 호출해야 로그인 상태가 됨
  * 역할(role)은 백엔드에서 항상 BIDDER(입찰자)로 고정해서 만듦
  */
-export async function signUp(email: string, password: string, name: string): Promise<Member> {
-  const res = await api.post<Member>('/api/auth/signup', { email, password, name });
+export async function signUp(email: string, password: string, name: string, nickname?: string): Promise<Member> {
+  const trimmed = nickname?.trim();
+  // 빈 값이면 아예 보내지 않는다(undefined는 JSON에서 빠짐) → 서버가 랜덤 닉네임을 만든다
+  const res = await api.post<Member>('/api/auth/signup', {
+    email,
+    password,
+    name,
+    nickname: trimmed || undefined,
+  });
   return res.data;
 }
 

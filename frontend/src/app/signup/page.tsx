@@ -9,6 +9,8 @@ import { errorMessage, login, signUp } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 const PASSWORD_LENGTH_MESSAGE = "비밀번호는 8~64자로 입력해 주세요.";
+// 백엔드 Member.MAX_NICKNAME_LENGTH와 같은 값. 넘으면 서버가 요청을 거절한다.
+const NICKNAME_MAX_LENGTH = 20;
 
 function hasValidPasswordLength(password: string) {
   return password.length >= 8 && password.length <= 64;
@@ -20,6 +22,7 @@ export default function SignUpPage() {
   const setAuth = useAuth((s) => s.setAuth);
 
   const [name, setName] = useState("");
+  const [nickname, setNickname] = useState(""); // 선택 입력. 비워 두면 서버가 랜덤으로 만든다
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<{ message: string; field?: "password" } | null>(null);
@@ -40,7 +43,7 @@ export default function SignUpPage() {
     setLoading(true);
     try {
       // 1) 회원가입 → 가입된 회원 정보(이름 포함)를 돌려받음
-      const member = await signUp(email, password, name);
+      const member = await signUp(email, password, name, nickname);
 
       // 2) 회원가입 API는 토큰을 안 주니까, 방금 입력한 정보로 바로 로그인
       //    → 사용자가 가입 후 로그인 화면에서 또 입력할 필요가 없음
@@ -67,6 +70,14 @@ export default function SignUpPage() {
       <form onSubmit={handleSubmit} aria-busy={loading} className="mt-8 flex flex-col gap-3">
         {/* 백엔드에서 name, email, password 모두 @NotBlank(필수)라 전부 required */}
         <FormField label="이름" required value={name} onChange={(e) => setName(e.target.value)} />
+        {/* 채팅과 입찰 현황에서 실명 대신 보이는 이름. 선택이라 required가 없다 */}
+        <FormField
+          label="닉네임 (선택)"
+          placeholder="닉네임 (비워 두면 자동으로 만들어져요)"
+          maxLength={NICKNAME_MAX_LENGTH}
+          value={nickname}
+          onChange={(e) => setNickname(e.target.value)}
+        />
         <FormField
           label="이메일"
           type="email"
