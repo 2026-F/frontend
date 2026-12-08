@@ -8,6 +8,8 @@ function applyShowState(show: LiveShowDetail, state: LiveShowState): LiveShowDet
   return {
     ...show,
     status: state.status,
+    // 진행자 재연결 대기 여부도 SSE로 받은 즉시 반영한다(상세 재조회를 기다리지 않음).
+    hostReconnecting: state.hostReconnecting,
     currentLotId: state.currentLotId,
     lots: state.currentLot
       ? show.lots.map((lot) => (lot.lotId === state.currentLot?.lotId ? state.currentLot : lot))
@@ -24,6 +26,7 @@ export function useLiveShow(showId: number) {
   const [show, setShow] = useState<LiveShowDetail | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [notFound, setNotFound] = useState(false);
+  // 상세 조회가 여러 번 겹치면 마지막 요청의 응답만 반영한다(늦게 도착한 이전 응답이 최신 상태를 덮지 않게).
   const latestRequest = useRef(0);
   const detailRequest = useRef<AbortController | null>(null);
   const [endedEvent, setEndedEvent] = useState<LiveShowState | null>(null);
@@ -33,7 +36,7 @@ export function useLiveShow(showId: number) {
       const requestId = ++latestRequest.current;
       try {
         const detail = await fetchLiveShow(showId, signal);
-        if (signal?.aborted) return;
+        if (signal?.aborted || requestId !== latestRequest.current) return;
         setShow((current) => {
           if (detail.status === "ENDED") return detail;
           // 종료 이벤트보다 늦게 도착한 상세 응답으로 방송을 다시 열지 않는다.

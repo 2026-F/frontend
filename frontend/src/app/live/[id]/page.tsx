@@ -87,7 +87,10 @@ export default function LiveShowWatchPage() {
           진행자가 다시 연결 중이에요.
         </p>
       ) : (
-        !playing && <p className="absolute inset-x-6 top-1/3 text-center text-sm text-white/80">{statusText}</p>
+        // 재연결 중이 아니면 develop(#126)의 조건 그대로: 방송 중이 아니거나 영상이 안 나올 때 상태 문구를 보여 준다.
+        (!isLive || !playing) && (
+          <p role="status" className="absolute inset-x-6 top-1/3 text-center text-sm text-white/80">{statusText}</p>
+        )
       )}
 
       {show && (
