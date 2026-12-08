@@ -25,19 +25,18 @@ export function useLiveShow(showId: number) {
   const [loadFailed, setLoadFailed] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const detailRequest = useRef<AbortController | null>(null);
-  const endedEvent = useRef<LiveShowState | null>(null);
+  const [endedEvent, setEndedEvent] = useState<LiveShowState | null>(null);
 
   const reload = useCallback(
     async (signal?: AbortSignal) => {
       try {
         const detail = await fetchLiveShow(showId, signal);
         if (signal?.aborted) return;
-        const ended = endedEvent.current;
         setShow((current) => {
           if (detail.status === "ENDED") return detail;
           // 종료 이벤트보다 늦게 도착한 상세 응답으로 방송을 다시 열지 않는다.
           if (current?.id === detail.id && current.status === "ENDED") return current;
-          return ended?.showId === detail.id ? applyShowState(detail, ended) : detail;
+          return detail;
         });
         setLoadFailed(false);
         setNotFound(false);
@@ -57,7 +56,7 @@ export function useLiveShow(showId: number) {
     }
     const request = new AbortController();
     detailRequest.current = request;
-    endedEvent.current = null;
+    setEndedEvent(null);
     setShow(null);
     setLoadFailed(false);
     setNotFound(false);
@@ -66,14 +65,16 @@ export function useLiveShow(showId: number) {
   }, [showId, reload]);
 
   const currentShow = show?.id === showId ? show : null;
-  const subscribe = currentShow ? currentShow.status !== "ENDED" : loadFailed;
+  const ended = endedEvent?.showId === showId ? endedEvent : null;
+  const isEnded = currentShow?.status === "ENDED" || ended !== null;
+  const subscribe = !isEnded && (currentShow !== null || loadFailed);
   useEffect(() => {
     if (!subscribe || !Number.isFinite(showId)) return;
     const request = new AbortController();
     const unsubscribe = subscribeLiveShow(showId, {
       onState: (state) => {
         if (request.signal.aborted || state.showId !== showId) return;
-        if (state.status === "ENDED") endedEvent.current = state;
+        if (state.status === "ENDED") setEndedEvent(state);
         // 상태와 현재 작품은 바로 반영하고, 나머지 작품 상태는 상세를 다시 받아 맞춘다.
         setShow((current) =>
           current?.id === showId && current.status !== "ENDED"
@@ -89,7 +90,8 @@ export function useLiveShow(showId: number) {
     };
   }, [showId, reload, subscribe]);
 
-  const currentLot = currentShow?.lots.find((lot) => lot.lotId === currentShow.currentLotId) ?? null;
+  const detail = currentShow && ended && currentShow.status !== "ENDED" ? applyShowState(currentShow, ended) : currentShow;
+  const currentLot = detail?.lots.find((lot) => lot.lotId === detail.currentLotId) ?? null;
 
-  return { show: currentShow, setShow, currentLot, loadFailed, notFound, reload };
+  return { show: detail, setShow, currentLot, isEnded, loadFailed, notFound, reload };
 }

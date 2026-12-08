@@ -16,10 +16,9 @@ import { useStageViewer } from "@/components/live/useStageViewer";
 export default function LiveShowWatchPage() {
   const params = useParams<{ id: string }>();
   const showId = Number(params.id);
-  const { show, currentLot, loadFailed, notFound } = useLiveShow(showId);
+  const { show, currentLot, isEnded, loadFailed, notFound } = useLiveShow(showId);
 
   const isLive = show?.status === "LIVE";
-  const isEnded = show?.status === "ENDED";
   const issueToken = useCallback(() => issueLiveShowToken(showId), [showId]);
   const { videoRef, playing, failed, disconnected } = useStageViewer(issueToken, isLive, showId);
   // 소리가 켜진 영상은 브라우저가 자동 재생을 막는다. 음소거로 시작하고 버튼으로 켠다.
