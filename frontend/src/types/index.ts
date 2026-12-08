@@ -252,6 +252,7 @@ export interface LiveShowDetail {
   title: string;
   description: string | null;
   status: LiveShowStatus;
+  hostReconnecting?: boolean;
   scheduledAt: string | null;
   startedAt: string | null;
   endedAt: string | null;
@@ -292,10 +293,11 @@ export interface MyArtworkSummary {
   auctionId: number | null;
 }
 
-// SSE show-state 이벤트. 구독 직후, 시작, 다음 작품 열기, 종료 때 온다.
+// SSE show-state 이벤트. 구독 직후와 방송, 진행자 연결, 작품 차례 상태가 바뀔 때 온다.
 export interface LiveShowState {
   showId: number;
   status: LiveShowStatus;
+  hostReconnecting?: boolean;
   currentLotId: number | null;
   currentLot: LiveShowLot | null;
 }
