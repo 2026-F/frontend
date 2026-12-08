@@ -70,7 +70,7 @@ test('진행자 이탈, 복귀, 시간 초과 종료를 시청 화면에 반영�
 
   detail = { ...detail, status: 'ENDED' };
   await sendShowState(page, detail);
-  await expect(page.getByText('방송이 끝났습니다.')).toBeVisible();
+  await expect(page.getByText('방송이 종료됐어요')).toBeVisible();
 });
 
 test('재연결 대기 중에 들어온 시청자는 최초 조회에서 안내를 본다', async ({ page }) => {
