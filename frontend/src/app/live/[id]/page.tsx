@@ -16,9 +16,10 @@ import { useStageViewer } from "@/components/live/useStageViewer";
 export default function LiveShowWatchPage() {
   const params = useParams<{ id: string }>();
   const showId = Number(params.id);
-  const { show, currentLot, loadFailed, notFound } = useLiveShow(showId);
+  const { show, currentLot, isEnded, loadFailed, notFound } = useLiveShow(showId);
 
   const isLive = show?.status === "LIVE";
+  const hostReconnecting = isLive && show?.hostReconnecting === true;
   const issueToken = useCallback(() => issueLiveShowToken(showId), [showId]);
   const { videoRef, playing, failed, disconnected } = useStageViewer(issueToken, isLive, showId);
   // 소리가 켜진 영상은 브라우저가 자동 재생을 막는다. 음소거로 시작하고 버튼으로 켠다.
@@ -33,16 +34,16 @@ export default function LiveShowWatchPage() {
   }, [currentLotId, firstLotId]);
   const selectedLot = show?.lots.find((lot) => lot.lotId === selectedLotId) ?? currentLot ?? show?.lots[0] ?? null;
 
-  const statusText = notFound
-    ? "라이브를 찾을 수 없습니다."
-    : loadFailed && !show
-      ? "라이브 정보를 불러오지 못했습니다."
-      : !show
-        ? "불러오는 중..."
-        : show.status === "SCHEDULED"
-          ? "아직 방송이 시작되지 않았습니다."
-          : show.status === "ENDED"
-            ? "방송이 끝났습니다."
+  const statusText = isEnded
+    ? "방송이 종료됐어요"
+    : notFound
+      ? "라이브를 찾을 수 없습니다."
+      : loadFailed && !show
+        ? "라이브 정보를 불러오지 못했습니다."
+        : !show
+          ? "불러오는 중..."
+          : show.status === "SCHEDULED"
+            ? "아직 방송이 시작되지 않았습니다."
             : failed
               ? "방송에 연결하지 못했습니다."
               : disconnected
@@ -61,7 +62,7 @@ export default function LiveShowWatchPage() {
             <path d="m15 5-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </Link>
-        <LiveBadge live={isLive && playing} />
+        <LiveBadge live={isLive && playing && !hostReconnecting} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{show?.title ?? "라이브"}</p>
           {show && (
@@ -70,7 +71,7 @@ export default function LiveShowWatchPage() {
             </p>
           )}
         </div>
-        {playing && (
+        {isLive && playing && (
           <button
             type="button"
             onClick={() => setMuted((value) => !value)}
@@ -81,11 +82,21 @@ export default function LiveShowWatchPage() {
         )}
       </div>
 
-      {!playing && <p className="absolute inset-x-6 top-1/3 text-center text-sm text-white/80">{statusText}</p>}
+      {hostReconnecting ? (
+        <p role="status" className="absolute inset-x-6 top-1/3 rounded-xl bg-black/70 p-3 text-center text-sm">
+          진행자가 다시 연결 중이에요.
+        </p>
+      ) : (
+        // 재연결 중이 아니면 develop(#126)의 조건 그대로: 방송 중이 아니거나 영상이 안 나올 때 상태 문구를 보여 준다.
+        (!isLive || !playing) && (
+          <p role="status" className="absolute inset-x-6 top-1/3 text-center text-sm text-white/80">{statusText}</p>
+        )
+      )}
 
       {show && (
         <LiveChat
           channel={{ kind: "show", id: show.id }}
+          enabled={!isEnded}
           above={
             <>
               <LiveLotTabs

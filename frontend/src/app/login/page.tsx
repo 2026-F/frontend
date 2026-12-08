@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Button from '@/components/Button';
 import FormField from '@/components/FormField';
-import { errorMessage, fetchMember, login } from '@/lib/api';
+import { SESSION_REPLACED_REASON, errorMessage, fetchMember, login } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import type { LoginResponse } from '@/types';
 
@@ -24,6 +24,14 @@ export default function LoginPage() {
   const pending = useRef<LoginResponse | null>(null);
   const generation = useRef(0);
   const busy = useRef(false);
+  // 다른 기기 로그인으로 로그아웃되어 넘어온 경우 보여 줄 안내 (api.ts의 SESSION_REPLACED 처리)
+  const [sessionReplaced, setSessionReplaced] = useState(false);
+
+  // useSearchParams는 Suspense 경계가 필요해서, 첫 렌더 후 주소 값을 직접 읽는다.
+  useEffect(() => {
+    const reason = new URLSearchParams(window.location.search).get('reason');
+    setSessionReplaced(reason === SESSION_REPLACED_REASON);
+  }, []);
 
   useEffect(() => {
     const unsubscribe = useAuth.subscribe((state, previous) => {
@@ -119,6 +127,13 @@ export default function LoginPage() {
     <div className="px-5 pb-12 pt-10 text-copy-primary">
       <h1 className="text-[24px] font-extrabold tracking-[-0.04em]">로그인</h1>
       <p className="mt-2 text-[13px] text-copy-secondary">입찰하려면 로그인이 필요해요.</p>
+
+      {/* 다른 기기에서 같은 계정으로 로그인해 이 기기의 로그인이 끝났을 때 */}
+      {sessionReplaced && (
+        <p role="status" className="mt-6 rounded-[12px] bg-surface-muted p-4 text-[13px] leading-5">
+          다른 기기에서 로그인되어 로그아웃됐어요. 다시 로그인해 주세요.
+        </p>
+      )}
 
       {/* onSubmit: 버튼 클릭이나 입력창에서 Enter를 눌러도 handleSubmit 실행 */}
       <form onSubmit={handleSubmit} aria-busy={loading} className="mt-8 flex flex-col gap-3">

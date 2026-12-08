@@ -17,9 +17,17 @@ const submitClass =
  * 라이브 영상 위 아래쪽에 겹쳐 놓는 채팅. LivePortraitShell 안에서 쓴다.
  * 대화는 누구나 보고, 입력창은 닉네임을 정한 로그인 회원에게만 보인다. 권한은 서버가 다시 확인한다.
  */
-export default function LiveChat({ channel, above }: { channel: ChatChannel; above?: React.ReactNode }) {
+export default function LiveChat({
+  channel,
+  above,
+  enabled = true,
+}: {
+  channel: ChatChannel;
+  above?: React.ReactNode;
+  enabled?: boolean;
+}) {
   const member = useAuth((state) => state.member);
-  const { messages, loadFailed, sending, sendError, send } = useLiveChat(channel);
+  const { messages, loadFailed, sending, sendError, send } = useLiveChat(channel, enabled);
   const [draft, setDraft] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
   // 사용자가 위로 올려 지난 대화를 보는 중이면 새 메시지가 와도 끌어내리지 않는다.
@@ -59,57 +67,63 @@ export default function LiveChat({ channel, above }: { channel: ChatChannel; abo
 
   return (
     <div className="scrollbar-hide absolute inset-x-0 bottom-0 mx-auto flex max-h-[calc(100dvh-64px)] flex-col gap-2 overflow-y-auto px-3 pb-[max(12px,env(safe-area-inset-bottom))] [@media(max-height:500px)]:max-w-[420px]">
-      <div
-        ref={listRef}
-        onScroll={handleScroll}
-        aria-live="polite"
-        className="scrollbar-hide flex max-h-[30dvh] shrink-0 flex-col gap-1.5 overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent,black_24%)] [@media(max-height:500px)]:max-h-[18dvh]"
-      >
-        {loadFailed && messages.length === 0 && (
-          <p className="text-xs text-white/70">대화를 불러오지 못했습니다.</p>
-        )}
-        {messages.map((message) => (
-          <p key={message.id} className="w-fit max-w-[85%] break-words rounded-2xl bg-black/35 px-3 py-1.5 text-[13px] leading-snug">
-            {message.host && (
-              <span className="mr-1.5 rounded bg-lime-highlight px-1 py-0.5 text-[10px] font-bold text-copy-primary">진행자</span>
-            )}
-            <span className={`mr-1.5 font-semibold ${message.senderId === member?.id ? "text-lime-soft" : "text-white/70"}`}>
-              {message.senderName}
-            </span>
-            {message.content}
-          </p>
-        ))}
-      </div>
+      {enabled && (
+        <div
+          ref={listRef}
+          onScroll={handleScroll}
+          aria-live="polite"
+          className="scrollbar-hide flex max-h-[30dvh] shrink-0 flex-col gap-1.5 overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent,black_24%)] [@media(max-height:500px)]:max-h-[18dvh]"
+        >
+          {loadFailed && messages.length === 0 && (
+            <p className="text-xs text-white/70">대화를 불러오지 못했습니다.</p>
+          )}
+          {messages.map((message) => (
+            <p key={message.id} className="w-fit max-w-[85%] break-words rounded-2xl bg-black/35 px-3 py-1.5 text-[13px] leading-snug">
+              {message.host && (
+                <span className="mr-1.5 rounded bg-lime-highlight px-1 py-0.5 text-[10px] font-bold text-copy-primary">진행자</span>
+              )}
+              <span className={`mr-1.5 font-semibold ${message.senderId === member?.id ? "text-lime-soft" : "text-white/70"}`}>
+                {message.senderName}
+              </span>
+              {message.content}
+            </p>
+          ))}
+        </div>
+      )}
 
       {/* 대화 목록과 입력창 사이 자리. 입찰 막대처럼 채팅과 함께 아래에 붙어야 하는 것을 넣는다. */}
       {above}
 
-      {sendError && <p className="text-xs text-[#ffb4b0]">{sendError}</p>}
+      {enabled && (
+        <>
+          {sendError && <p className="text-xs text-[#ffb4b0]">{sendError}</p>}
 
-      {!mounted || !member ? (
-        <Link
-          href="/login"
-          className="rounded-full border border-white/25 bg-black/40 px-4 py-2.5 text-center text-sm text-white/80"
-        >
-          로그인하고 채팅에 참여하기
-        </Link>
-      ) : !member.nickname ? (
-        <NicknameForm />
-      ) : (
-        <form onSubmit={handleSubmit} className="flex items-center gap-2">
-          <input
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            maxLength={CHAT_MAX_LENGTH}
-            placeholder="채팅을 입력하세요"
-            aria-label="채팅 메시지"
-            autoComplete="off"
-            className={inputClass}
-          />
-          <button type="submit" disabled={sending || !draft.trim()} className={submitClass}>
-            전송
-          </button>
-        </form>
+          {!mounted || !member ? (
+            <Link
+              href="/login"
+              className="rounded-full border border-white/25 bg-black/40 px-4 py-2.5 text-center text-sm text-white/80"
+            >
+              로그인하고 채팅에 참여하기
+            </Link>
+          ) : !member.nickname ? (
+            <NicknameForm />
+          ) : (
+            <form onSubmit={handleSubmit} className="flex items-center gap-2">
+              <input
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                maxLength={CHAT_MAX_LENGTH}
+                placeholder="채팅을 입력하세요"
+                aria-label="채팅 메시지"
+                autoComplete="off"
+                className={inputClass}
+              />
+              <button type="submit" disabled={sending || !draft.trim()} className={submitClass}>
+                전송
+              </button>
+            </form>
+          )}
+        </>
       )}
     </div>
   );
