@@ -2,7 +2,6 @@ export type ArtworkView = {
   artworkId: number;
   title: string;
   imageUrl?: string | null;
-  href: string;
 };
 
 type RecentArtwork = ArtworkView & { viewedAt: number };
@@ -15,10 +14,8 @@ function isRecentArtwork(value: unknown): value is RecentArtwork {
   if (!value || typeof value !== 'object') return false;
   const view = value as Partial<RecentArtwork>;
   return (
-    Number.isSafeInteger(view.artworkId) &&
+    typeof view.artworkId === 'number' && Number.isSafeInteger(view.artworkId) && view.artworkId > 0 &&
     typeof view.title === 'string' &&
-    typeof view.href === 'string' &&
-    /^\/(artworks|auctions)\/[1-9]\d*$/.test(view.href) &&
     typeof view.viewedAt === 'number' &&
     Number.isFinite(view.viewedAt) &&
     (view.imageUrl == null || typeof view.imageUrl === 'string')

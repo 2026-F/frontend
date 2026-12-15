@@ -31,7 +31,6 @@ export default async function AuctionDetailPage({ params }: { params: { id: stri
         artworkId={lot.artwork.id}
         title={lot.artwork.title}
         imageUrl={lot.artwork.imageUrl}
-        href={`/auctions/${lot.auction.id}`}
       />
       <div className="aspect-[4/5] w-full overflow-hidden rounded-2xl border border-[#e8e9e4] bg-[#f7f8f4]">
         <ArtworkImage src={lot.artwork.imageUrl} alt={lot.artwork.title} />
