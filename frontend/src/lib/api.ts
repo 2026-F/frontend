@@ -759,6 +759,19 @@ export async function saveShippingAddress(
   return res.data;
 }
 
+export async function saveShipmentTracking(
+  settlementId: number,
+  tracking: { carrier: string; trackingNumber: string },
+  request: MemberRequest,
+): Promise<Shipment> {
+  const res = await api.put<Shipment>(
+    `/api/settlements/${settlementId}/shipment/tracking`,
+    tracking,
+    memberRequestConfig(request),
+  );
+  return res.data;
+}
+
 /** 경매 상세. 정산에는 auctionId만 있어서 작품 이름·이미지를 보여 주려면 이걸 따로 부른다. */
 export async function fetchAuctionSummary(auctionId: number, signal?: AbortSignal): Promise<AuctionSummary> {
   const res = await api.get<AuctionSummary>(`/api/auctions/${auctionId}`, { signal });

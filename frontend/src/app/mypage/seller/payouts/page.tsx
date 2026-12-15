@@ -185,8 +185,19 @@ function PayoutList({ memberId, accessToken }: { memberId: number; accessToken: 
           <h2 id="payout-list-heading" className="text-base font-extrabold">
             건별 지급 내역
           </h2>
-          <button type="button" onClick={refresh} className={refreshClass}>
-            새로고침
+          <button
+            type="button"
+            onClick={refresh}
+            aria-label="지급 내역 새로고침"
+            title="새로고침"
+            className="grid h-11 w-11 place-items-center rounded-lg border border-[#dedfd9] text-[#73756f]"
+          >
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M20 11a8 8 0 0 0-14.4-4.8L3 9" />
+              <path d="M3 4v5h5" />
+              <path d="M4 13a8 8 0 0 0 14.4 4.8L21 15" />
+              <path d="M21 20v-5h-5" />
+            </svg>
           </button>
         </div>
         {payouts.length === 0 ? (
@@ -225,6 +236,13 @@ function PayoutRow({ payout }: { payout: SellerPayout }) {
           {formatWon(payout.payoutAmount)}
         </dd>
       </dl>
+      <Link
+        href={`/mypage/seller/payouts/${payout.settlementId}`}
+        aria-label={`발송 상세 (정산 ${payout.settlementId})`}
+        className="mt-4 flex min-h-11 w-full items-center justify-center rounded-lg border border-[#dedfd9] px-3 text-center text-sm font-bold"
+      >
+        발송 상세
+      </Link>
     </li>
   );
 }
