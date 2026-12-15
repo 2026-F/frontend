@@ -6,6 +6,7 @@ import ArtworkImage from '@/components/ArtworkImage';
 import { useAuth } from '@/lib/auth';
 import { isCurrentMemberSession } from '@/lib/memberSession';
 import {
+  artworkViewsChanged,
   artworkViewsKey,
   readArtworkViews,
   recordArtworkView,
@@ -33,9 +34,17 @@ export function RecentArtworkViews({ memberId }: { memberId: number }) {
       if (event.key === key || event.key === null) refresh();
     };
 
+    function handleClear(event: Event) {
+      if ((event as CustomEvent<string>).detail === key) refresh();
+    }
+
     refresh();
     window.addEventListener('storage', handleStorage);
-    return () => window.removeEventListener('storage', handleStorage);
+    window.addEventListener(artworkViewsChanged, handleClear);
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener(artworkViewsChanged, handleClear);
+    };
   }, [memberId]);
 
   return (

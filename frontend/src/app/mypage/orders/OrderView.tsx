@@ -17,10 +17,12 @@ export { isCurrentMemberSession as isCurrentOrderSession } from '@/lib/memberSes
 export function OrderPage({
   title,
   back,
+  loginMessage = '주문을 확인하려면 로그인해 주세요.',
   children,
 }: {
   title: string;
   back: { href: string; label: string };
+  loginMessage?: string;
   children: (session: MemberSession) => ReactNode;
 }) {
   const session = useMemberSession();
@@ -47,7 +49,7 @@ export function OrderPage({
         </div>
       ) : (
         <OrderNotice
-          failure={{ message: '주문을 확인하려면 로그인해 주세요.', needsLogin: true }}
+          failure={{ message: loginMessage, needsLogin: true }}
         />
       )}
     </div>
