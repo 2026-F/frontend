@@ -85,7 +85,6 @@ export default async function ArtworkDetailPage({ params }: ArtworkDetailPagePro
         artworkId={artwork.id}
         title={artwork.title}
         imageUrl={primaryImage}
-        href={`/artworks/${artwork.id}`}
       />
       <section className="px-4 pt-3">
         <div className="relative flex h-[225px] items-center justify-center overflow-hidden rounded-[10px] bg-[linear-gradient(135deg,#def6e7_0%,#c9ebef_38%,#93afff_100%)]">

@@ -328,6 +328,12 @@ export interface ArtworkMedia {
 /** 정산의 결제 상태. FAILED이면서 expiredAt이 있으면 결제 기한 만료다. */
 export type SettlementPaymentStatus = "PENDING" | "PAID" | "FAILED";
 
+export interface ActiveSettlementPayment {
+  settlementStatus: SettlementPaymentStatus;
+  expiredAt: string | null;
+  payment: { id: number } | null;
+}
+
 export type SellerPayoutStatus = "READY" | "PAID";
 
 export interface SellerPayout {

@@ -293,8 +293,11 @@ export async function updateSellerProfile(
 export async function updateMember(
   memberId: number,
   request: { name?: string; nickname?: string },
+  accessToken?: string,
 ): Promise<Member> {
-  const res = await api.patch<Member>(`/api/members/${memberId}`, request);
+  const res = await api.patch<Member>(`/api/members/${memberId}`, request, {
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+  });
   return res.data;
 }
 
@@ -759,9 +762,33 @@ export async function saveShippingAddress(
   return res.data;
 }
 
+export async function saveShipmentTracking(
+  settlementId: number,
+  tracking: { carrier: string; trackingNumber: string },
+  request: MemberRequest,
+): Promise<Shipment> {
+  const res = await api.put<Shipment>(
+    `/api/settlements/${settlementId}/shipment/tracking`,
+    tracking,
+    memberRequestConfig(request),
+  );
+  return res.data;
+}
+
 /** 경매 상세. 정산에는 auctionId만 있어서 작품 이름·이미지를 보여 주려면 이걸 따로 부른다. */
 export async function fetchAuctionSummary(auctionId: number, signal?: AbortSignal): Promise<AuctionSummary> {
   const res = await api.get<AuctionSummary>(`/api/auctions/${auctionId}`, { signal });
+  return res.data;
+}
+
+export async function fetchActiveSettlementPayment(
+  settlementId: number,
+  request: MemberRequest,
+): Promise<import('@/types').ActiveSettlementPayment> {
+  const res = await api.get<import('@/types').ActiveSettlementPayment>(
+    `/api/settlements/${settlementId}/payments/active`,
+    memberRequestConfig(request),
+  );
   return res.data;
 }
 
@@ -769,13 +796,21 @@ export async function fetchAuctionSummary(auctionId: number, signal?: AbortSigna
  * 결제 요청을 만든다. 금액은 서버가 정산 금액으로 정한다 (요청에 금액을 보내지 않음).
  * TOSS는 요청만 만들고(202, REQUESTED) 돌아온다 → 이 결제의 id로 토스 결제창을 띄운다.
  */
-export async function requestPayment(settlementId: number, method: PaymentMethod): Promise<Payment> {
-  const res = await api.post<Payment>(`/api/settlements/${settlementId}/payments`, { method });
+export async function requestPayment(
+  settlementId: number,
+  method: PaymentMethod,
+  accessToken?: string,
+): Promise<Payment> {
+  const res = await api.post<Payment>(`/api/settlements/${settlementId}/payments`, { method }, {
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+  });
   return res.data;
 }
 
-export async function fetchPayment(paymentId: number): Promise<Payment> {
-  const res = await api.get<Payment>(`/api/payments/${paymentId}`);
+export async function fetchPayment(paymentId: number, accessToken?: string): Promise<Payment> {
+  const res = await api.get<Payment>(`/api/payments/${paymentId}`, {
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+  });
   return res.data;
 }
 
@@ -787,11 +822,12 @@ export async function confirmTossPayment(
   paymentId: number,
   paymentKey: string,
   orderId: string,
+  accessToken?: string,
 ): Promise<Payment> {
   const res = await api.post<Payment>(
     `/api/payments/${paymentId}/confirm`,
     { paymentKey, orderId },
-    { timeout: 15000 },
+    { timeout: 15000, headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined },
   );
   return res.data;
 }
@@ -800,9 +836,10 @@ export async function confirmTossPayment(
  * 결제창에서 취소·실패했을 때 부른다. 서버가 토스에 확인한 뒤 결제를 정리해서 바로 다시 결제할 수 있게 한다.
  * 토스가 아직 진행 중이라고 답하면 409(PAYMENT_IN_PROGRESS)가 온다.
  */
-export async function cancelPayment(paymentId: number): Promise<Payment> {
+export async function cancelPayment(paymentId: number, accessToken?: string): Promise<Payment> {
   const res = await api.post<Payment>(`/api/payments/${paymentId}/cancel`, undefined, {
     timeout: 10000,
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
   });
   return res.data;
 }
