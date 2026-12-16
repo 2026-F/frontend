@@ -47,7 +47,7 @@ export function OrderPage({
         </div>
       ) : (
         <OrderNotice
-          failure={{ message: '주문을 확인하려면 로그인해 주세요.', needsLogin: true }}
+          failure={{ message: '계속하려면 로그인해 주세요.', needsLogin: true }}
         />
       )}
     </div>
@@ -87,7 +87,15 @@ export function OrderNotice({ failure, onRetry }: { failure: OrderFailure; onRet
   );
 }
 
-export function OrderSummary({ settlement }: { settlement: Settlement }) {
+export function OrderSummary({
+  settlement,
+  statusLabel,
+  children,
+}: {
+  settlement: Settlement;
+  statusLabel?: string;
+  children?: (auction: AuctionSummary | null) => ReactNode;
+}) {
   const [auction, setAuction] = useState<AuctionSummary | null>(null);
   const { auctionId, paymentStatus, expiredAt, paymentDeadlineAt } = settlement;
 
@@ -128,7 +136,7 @@ export function OrderSummary({ settlement }: { settlement: Settlement }) {
           <ArtworkImage src={auction?.imageUrl} alt={title} />
         </div>
         <div className="min-w-0">
-          <p className="text-xs font-bold text-[#576e2e]">{status}</p>
+          <p className="text-xs font-bold text-[#576e2e]">{statusLabel ?? status}</p>
           <h2 className="mt-1 break-words text-base font-extrabold">{title}</h2>
           {deadline && (
             <p className="mt-1 text-xs text-[#666862]">
@@ -145,6 +153,7 @@ export function OrderSummary({ settlement }: { settlement: Settlement }) {
           </div>
         ))}
       </dl>
+      {children?.(auction)}
     </>
   );
 }
