@@ -1,8 +1,10 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { PaymentStatusRetry, useSettlementPayment } from '@/components/mypage/SettlementPaymentStatus';
 import { fetchSettlement } from '@/lib/api';
+import { checkoutPath } from '@/lib/paymentLinks';
 import type { Settlement } from '@/types';
 import {
   buyerOrderFailure,
@@ -89,12 +91,14 @@ function OrderDetail({
         <OrderPayment order={order} session={session} />
       </section>
       {failureNotice}
-      <OrderShipment
-        session={session}
-        order={order}
-        onAccessLost={onAccessLost}
-        onOrderStateChanged={refreshOrder}
-      />
+      <div id="shipping-address" className="scroll-mt-8">
+        <OrderShipment
+          session={session}
+          order={order}
+          onAccessLost={onAccessLost}
+          onOrderStateChanged={refreshOrder}
+        />
+      </div>
     </>
   );
 }
@@ -105,6 +109,11 @@ function OrderPayment({ order, session }: { order: Settlement; session: OrderSes
     <>
       <OrderSummary settlement={order} statusLabel={payment.label} />
       <PaymentStatusRetry payment={payment} />
+      {payment.kind === 'payable' && (
+        <Link href={checkoutPath(order.id)} className="mt-3 inline-flex min-h-11 items-center text-sm font-bold underline">
+          결제하기
+        </Link>
+      )}
     </>
   );
 }

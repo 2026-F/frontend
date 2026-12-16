@@ -10,6 +10,8 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { confirmTossPayment, errorMessage, fetchPayment, paymentIdFromOrderId } from '@/lib/api';
+import { isCurrentMemberSession, useMemberSession, type MemberSession } from '@/lib/memberSession';
+import { shippingAddressPath } from '@/lib/paymentLinks';
 import { formatWon } from '@/lib/format';
 import type { Payment } from '@/types';
 
@@ -30,13 +32,21 @@ export default function PaymentSuccessPage() {
 }
 
 function SuccessContent() {
+  const session = useMemberSession();
+  const params = useSearchParams();
+  return session
+    ? <SuccessResult key={`${session.accessToken}:${params.get('orderId')}`} session={session} />
+    : <Shell><Link href="/login" className="mt-5 inline-block font-bold underline">결제 내역을 확인하려면 로그인해 주세요.</Link></Shell>;
+}
+
+function SuccessResult({ session }: { session: MemberSession }) {
   const params = useSearchParams();
   const [view, setView] = useState<View>({ kind: 'loading' });
   // 개발 모드에서 React가 effect를 두 번 실행해도 승인 요청은 한 번만 보낸다.
   const requested = useRef(false);
 
   useEffect(() => {
-    if (requested.current) return;
+    if (requested.current || !isCurrentMemberSession(session)) return;
     requested.current = true;
 
     const paymentKey = params.get('paymentKey');
@@ -50,23 +60,24 @@ function SuccessContent() {
     (async () => {
       try {
         // 금액은 보내지 않는다. 서버가 DB의 결제 금액으로 토스에 승인 요청한다(주소창 금액 조작 방지).
-        const payment = await confirmTossPayment(paymentId, paymentKey, orderId);
-        setView(viewOf(payment));
+        const payment = await confirmTossPayment(paymentId, paymentKey, orderId, session.accessToken);
+        if (isCurrentMemberSession(session)) setView(viewOf(payment));
       } catch (cause) {
+        if (!isCurrentMemberSession(session)) return;
         if (axios.isAxiosError(cause) && cause.response?.status === 401) {
           setView({ kind: 'error', message: '로그인이 만료됐어요. 다시 로그인한 뒤 결제 내역을 확인해 주세요.' });
           return;
         }
         // 응답이 끊겼거나(타임아웃) 이미 처리된 결제일 수 있다 → 현재 상태를 다시 조회해서 보여 준다.
         try {
-          const payment = await fetchPayment(paymentId);
-          setView(viewOf(payment));
+          const payment = await fetchPayment(paymentId, session.accessToken);
+          if (isCurrentMemberSession(session)) setView(viewOf(payment));
         } catch {
-          setView({ kind: 'error', message: errorMessage(cause, '결제 승인 중 문제가 생겼습니다.') });
+          if (isCurrentMemberSession(session)) setView({ kind: 'error', message: errorMessage(cause, '결제 승인 중 문제가 생겼습니다.') });
         }
       }
     })();
-  }, [params]);
+  }, [params, session]);
 
   return (
     <Shell>
@@ -74,14 +85,15 @@ function SuccessContent() {
       {view.kind === 'paid' && (
         <Result
           title="결제가 완료됐어요"
-          description={`${formatWon(view.payment.amount)}을 결제했어요. 배송 준비가 시작되면 알려 드릴게요.`}
+          description={<>{formatWon(view.payment.amount)}을 결제했어요.<br />주문 상세에서 배송지를 입력해 주세요.</>}
           tone="success"
+          addressPath={shippingAddressPath(view.payment.settlementId)}
         />
       )}
       {view.kind === 'pending' && (
         <Result
           title="결제를 확인하고 있어요"
-          description="결제 결과를 아직 확정하지 못했어요. 몇 분 안에 자동으로 정리되니 잠시 후 결제 내역을 확인해 주세요. 중복으로 결제되지 않아요."
+          description="결제 결과를 아직 확정하지 못했어요. 결제 내역에서 상태를 다시 확인해 주세요."
           tone="info"
         />
       )}
@@ -121,10 +133,12 @@ function Result({
   title,
   description,
   tone,
+  addressPath,
 }: {
   title: string;
-  description: string;
+  description: React.ReactNode;
   tone: 'success' | 'info' | 'error';
+  addressPath?: string;
 }) {
   const mark = tone === 'success' ? '✓' : tone === 'info' ? '…' : '!';
   const markClass =
@@ -142,10 +156,10 @@ function Result({
       <p className="mx-auto mt-2 max-w-[320px] text-[13px] leading-[1.6] text-[#73756f]">{description}</p>
       <div className="mt-8 flex flex-col gap-2">
         <Link
-          href="/mypage/payments"
+          href={addressPath ?? '/mypage/payments'}
           className="flex h-12 items-center justify-center rounded-[10px] bg-[#a8ff00] text-[14px] font-extrabold"
         >
-          결제 내역 보기
+          {addressPath ? '배송지 입력' : '결제 내역 보기'}
         </Link>
         <Link
           href="/"

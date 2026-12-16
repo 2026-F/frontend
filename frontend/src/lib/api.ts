@@ -791,8 +791,10 @@ export async function requestPayment(
   return res.data;
 }
 
-export async function fetchPayment(paymentId: number): Promise<Payment> {
-  const res = await api.get<Payment>(`/api/payments/${paymentId}`);
+export async function fetchPayment(paymentId: number, accessToken?: string): Promise<Payment> {
+  const res = await api.get<Payment>(`/api/payments/${paymentId}`, {
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+  });
   return res.data;
 }
 
@@ -804,11 +806,12 @@ export async function confirmTossPayment(
   paymentId: number,
   paymentKey: string,
   orderId: string,
+  accessToken?: string,
 ): Promise<Payment> {
   const res = await api.post<Payment>(
     `/api/payments/${paymentId}/confirm`,
     { paymentKey, orderId },
-    { timeout: 15000 },
+    { timeout: 15000, headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined },
   );
   return res.data;
 }
