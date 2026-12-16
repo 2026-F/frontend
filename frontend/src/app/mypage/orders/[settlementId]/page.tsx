@@ -1,7 +1,10 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { PaymentStatusRetry, useSettlementPayment } from '@/components/mypage/SettlementPaymentStatus';
 import { fetchSettlement } from '@/lib/api';
+import { checkoutPath } from '@/lib/paymentLinks';
 import type { Settlement } from '@/types';
 import {
   buyerOrderFailure,
@@ -24,7 +27,7 @@ export default function OrderDetailPage({ params }: { params: { settlementId: st
     <OrderPage title="주문 상세" back={{ href: '/mypage/orders', label: '주문 및 배송 현황' }}>
       {(session) =>
         validId ? (
-          <OrderDetail key={settlementId} {...session} settlementId={settlementId} />
+          <OrderDetail key={settlementId} session={session} settlementId={settlementId} />
         ) : (
           <OrderNotice failure={{ message: '요청한 주문을 찾을 수 없습니다.' }} />
         )
@@ -34,10 +37,10 @@ export default function OrderDetailPage({ params }: { params: { settlementId: st
 }
 
 function OrderDetail({
-  memberId,
-  accessToken,
+  session,
   settlementId,
-}: OrderSession & { settlementId: number }) {
+}: { session: OrderSession; settlementId: number }) {
+  const { memberId, accessToken } = session;
   const [order, setOrder] = useState<Settlement | null>(null);
   const [failure, setFailure] = useState<OrderFailure | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -85,15 +88,32 @@ function OrderDetail({
   return (
     <>
       <section aria-label="주문 정보" className="rounded-2xl border border-[#e6e7e2] p-4">
-        <OrderSummary settlement={order} />
+        <OrderPayment order={order} session={session} />
       </section>
       {failureNotice}
-      <OrderShipment
-        session={{ memberId, accessToken }}
-        order={order}
-        onAccessLost={onAccessLost}
-        onOrderStateChanged={refreshOrder}
-      />
+      <div id="shipping-address" className="scroll-mt-8">
+        <OrderShipment
+          session={session}
+          order={order}
+          onAccessLost={onAccessLost}
+          onOrderStateChanged={refreshOrder}
+        />
+      </div>
+    </>
+  );
+}
+
+function OrderPayment({ order, session }: { order: Settlement; session: OrderSession }) {
+  const payment = useSettlementPayment(session, order);
+  return (
+    <>
+      <OrderSummary settlement={order} statusLabel={payment.label} />
+      <PaymentStatusRetry payment={payment} />
+      {payment.kind === 'payable' && (
+        <Link href={checkoutPath(order.id)} className="mt-3 inline-flex min-h-11 items-center text-sm font-bold underline">
+          결제하기
+        </Link>
+      )}
     </>
   );
 }

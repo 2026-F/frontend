@@ -67,7 +67,9 @@ export default function NotificationsPage() {
         setError(errorMessage(cause, '알림을 읽음으로 바꾸지 못했습니다.'));
       }
     }
-    const path = internalPath(target.linkUrl);
+    let path = internalPath(target.linkUrl);
+    if (path === '/mypage' && target.type === 'AUCTION_WON') path = '/mypage/payments';
+    if (path === '/mypage' && target.type === 'PAYMENT_COMPLETED') path = '/mypage/orders';
     if (path) router.push(path);
   };
 
