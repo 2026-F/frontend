@@ -15,7 +15,7 @@ import MyActivityStats from '@/components/mypage/MyActivityStats';
 const MENU: { label: string; href?: string }[] = [
   { label: '주문 및 배송 현황', href: '/mypage/orders' },
   { label: '결제 대기', href: '/mypage/payments' },
-  { label: '환경 설정' },
+  { label: '환경 설정', href: '/mypage/settings' },
 ];
 
 export default function MyPage() {
