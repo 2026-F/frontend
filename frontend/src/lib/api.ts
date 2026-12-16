@@ -293,8 +293,11 @@ export async function updateSellerProfile(
 export async function updateMember(
   memberId: number,
   request: { name?: string; nickname?: string },
+  accessToken?: string,
 ): Promise<Member> {
-  const res = await api.patch<Member>(`/api/members/${memberId}`, request);
+  const res = await api.patch<Member>(`/api/members/${memberId}`, request, {
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+  });
   return res.data;
 }
 
