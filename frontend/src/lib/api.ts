@@ -293,8 +293,11 @@ export async function updateSellerProfile(
 export async function updateMember(
   memberId: number,
   request: { name?: string; nickname?: string },
+  accessToken?: string,
 ): Promise<Member> {
-  const res = await api.patch<Member>(`/api/members/${memberId}`, request);
+  const res = await api.patch<Member>(`/api/members/${memberId}`, request, {
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+  });
   return res.data;
 }
 
@@ -754,6 +757,19 @@ export async function saveShippingAddress(
   const res = await api.put<Shipment>(
     `/api/settlements/${settlementId}/shipment`,
     address,
+    memberRequestConfig(request),
+  );
+  return res.data;
+}
+
+export async function saveShipmentTracking(
+  settlementId: number,
+  tracking: { carrier: string; trackingNumber: string },
+  request: MemberRequest,
+): Promise<Shipment> {
+  const res = await api.put<Shipment>(
+    `/api/settlements/${settlementId}/shipment/tracking`,
+    tracking,
     memberRequestConfig(request),
   );
   return res.data;

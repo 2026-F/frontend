@@ -3,10 +3,10 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import MemberProfileForm from '@/components/MemberProfileForm';
-import { useAuth } from '@/lib/auth';
+import { useMemberSession } from '@/lib/memberSession';
 
 export default function MemberProfilePage() {
-  const { member, accessToken } = useAuth();
+  const session = useMemberSession();
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
 
@@ -22,8 +22,8 @@ export default function MemberProfilePage() {
       </Link>
       <h1 className="mt-3 text-[24px] font-extrabold tracking-[-0.04em]">회원정보 수정</h1>
 
-      {member && accessToken ? (
-        <MemberProfileForm key={member.id} memberId={member.id} accessToken={accessToken} />
+      {session ? (
+        <MemberProfileForm key={session.accessToken} {...session} />
       ) : (
         <section className="mt-8 rounded-[14px] bg-[#f7f8f4] p-5">
           <h2 className="text-[16px] font-bold">로그인이 필요해요</h2>

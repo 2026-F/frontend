@@ -6,19 +6,20 @@ import ArtworkImage from '@/components/ArtworkImage';
 import { useAuth } from '@/lib/auth';
 import { isCurrentMemberSession } from '@/lib/memberSession';
 import {
+  artworkViewsChanged,
   artworkViewsKey,
   readArtworkViews,
   recordArtworkView,
   type ArtworkView,
 } from '@/lib/recentArtworkViews';
 
-export function RecordArtworkView({ artworkId, title, imageUrl, href }: ArtworkView) {
+export function RecordArtworkView({ artworkId, title, imageUrl }: ArtworkView) {
   useEffect(() => {
     const { member, accessToken } = useAuth.getState();
     if (member && accessToken && isCurrentMemberSession({ memberId: member.id, accessToken })) {
-      recordArtworkView(member.id, { artworkId, title, imageUrl, href });
+      recordArtworkView(member.id, { artworkId, title, imageUrl });
     }
-  }, [artworkId, title, imageUrl, href]);
+  }, [artworkId, title, imageUrl]);
 
   return null;
 }
@@ -33,9 +34,17 @@ export function RecentArtworkViews({ memberId }: { memberId: number }) {
       if (event.key === key || event.key === null) refresh();
     };
 
+    function handleClear(event: Event) {
+      if ((event as CustomEvent<string>).detail === key) refresh();
+    }
+
     refresh();
     window.addEventListener('storage', handleStorage);
-    return () => window.removeEventListener('storage', handleStorage);
+    window.addEventListener(artworkViewsChanged, handleClear);
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener(artworkViewsChanged, handleClear);
+    };
   }, [memberId]);
 
   return (
@@ -56,7 +65,7 @@ export function RecentArtworkViews({ memberId }: { memberId: number }) {
         <ul className="mt-4 grid grid-cols-3 gap-2.5">
           {views.slice(0, 3).map((view) => (
             <li key={view.artworkId} className="min-w-0">
-              <Link href={view.href} className="block rounded-xl focus-visible:outline">
+              <Link href={`/artworks/${view.artworkId}`} className="block rounded-xl focus-visible:outline">
                 <div className="aspect-[4/5] overflow-hidden rounded-xl bg-[#f7f8f4]">
                   <ArtworkImage src={view.imageUrl} alt="" />
                 </div>
