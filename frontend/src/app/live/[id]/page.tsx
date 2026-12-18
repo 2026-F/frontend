@@ -96,7 +96,9 @@ export default function LiveShowWatchPage() {
       {show && (
         <LiveChat
           channel={{ kind: "show", id: show.id }}
-          enabled={!isEnded}
+          // 서버는 방송 중(LIVE)에만 채팅을 받는다. 시작 전에는 대화 조회, 채팅 구독, 입력창을 모두 만들지 않고
+          // 상태 SSE(useLiveShow)로 시작을 받으면 그때 연다. 종료되면 채팅만 닫고 작품 영역은 남긴다.
+          enabled={isLive}
           above={
             <>
               <LiveLotTabs
