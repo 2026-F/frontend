@@ -104,12 +104,14 @@ export default function LiveShowCreatePage() {
         if (request.signal.aborted) return;
         setLiveShowId(currentLiveId);
         setFailedLookups(summaries.filter((item) => item == null).length);
-        setCandidates(
-          summaries.filter(
-            (item): item is Candidate =>
-              item != null && (item.auction.status === 'SCHEDULED' || item.auction.status === 'PREVIEW'),
-          ),
+        const nextCandidates = summaries.filter(
+          (item): item is Candidate =>
+            item != null && (item.auction.status === 'SCHEDULED' || item.auction.status === 'PREVIEW'),
         );
+        const availableIds = new Set(nextCandidates.filter((item) => !item.inShow).map((item) => item.auction.id));
+        // 재조회 후에도 선택 가능한 경매의 순서와 진행 시간은 유지한다.
+        setPicked((current) => current.filter((item) => availableIds.has(item.auctionId)));
+        setCandidates(nextCandidates);
       } catch (e) {
         if (!request.signal.aborted) setLoadError(errorMessage(e, '내 경매를 불러오지 못했습니다.'));
       }
@@ -118,6 +120,12 @@ export default function LiveShowCreatePage() {
   }, [isSeller, member?.id, reloadKey]);
 
   const byId = useMemo(() => new Map((candidates ?? []).map((c) => [c.auction.id, c])), [candidates]);
+
+  const reloadCandidates = () => {
+    setCandidates(null);
+    setError(null);
+    setReloadKey((key) => key + 1);
+  };
 
   const toggle = (auctionId: number) => {
     if (byId.get(auctionId)?.inShow) return;
@@ -162,7 +170,7 @@ export default function LiveShowCreatePage() {
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || candidates === null) return;
     if (problems.length > 0) {
       setError(problems[0]);
       return;
@@ -258,25 +266,25 @@ export default function LiveShowCreatePage() {
             <h2 id="pick-heading" className="text-[13px] font-bold">
               진행할 작품 <span className="font-normal text-copy-secondary">경매 상태가 예정·프리뷰인 작품만 고를 수 있어요</span>
             </h2>
-            {candidates !== null && failedLookups > 0 && (
+            {(loadError || (candidates !== null && failedLookups > 0)) && (
               <div role="alert" className="mt-2 flex items-center gap-3 rounded-[10px] bg-[#fff4e5] p-4 text-[13px] leading-6">
                 <p className="min-w-0 flex-1">
-                  {candidates.length === 0
-                    ? `경매 ${failedLookups}건의 정보를 불러오지 못했습니다. 고를 수 있는 경매가 있을 수 있으니 다시 불러와 주세요.`
-                    : `경매 ${failedLookups}건의 정보를 불러오지 못해 목록에서 뺐습니다. 아래 경매는 그대로 고를 수 있습니다.`}
+                  {loadError ??
+                    (candidates?.length === 0
+                      ? `경매 ${failedLookups}건의 정보를 불러오지 못했습니다. 고를 수 있는 경매가 있을 수 있으니 다시 불러와 주세요.`
+                      : `경매 ${failedLookups}건의 정보를 불러오지 못해 목록에서 뺐습니다. 아래 경매는 그대로 고를 수 있습니다.`)}
                 </p>
                 <button
                   type="button"
-                  onClick={() => setReloadKey((key) => key + 1)}
-                  className="shrink-0 rounded-full border border-copy-primary px-3 py-1.5 text-[12px] font-bold"
+                  onClick={reloadCandidates}
+                  disabled={submitting}
+                  className="shrink-0 rounded-full border border-copy-primary px-3 py-1.5 text-[12px] font-bold disabled:opacity-40"
                 >
                   다시 불러오기
                 </button>
               </div>
             )}
-            {loadError ? (
-              <p className="mt-2 rounded-[10px] bg-surface-muted p-4 text-[13px]">{loadError}</p>
-            ) : candidates === null ? (
+            {loadError ? null : candidates === null ? (
               <p className="mt-2 text-[13px] text-copy-secondary">불러오는 중...</p>
             ) : candidates.length === 0 ? (
               failedLookups > 0 ? null : (
@@ -399,7 +407,7 @@ export default function LiveShowCreatePage() {
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || candidates === null}
             className="h-12 w-full rounded-[10px] bg-copy-primary text-[15px] font-bold text-white disabled:opacity-40"
           >
             {submitting ? '만드는 중...' : `라이브 만들기${picked.length ? ` (작품 ${picked.length}점)` : ''}`}
