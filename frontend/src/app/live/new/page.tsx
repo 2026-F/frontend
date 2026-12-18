@@ -17,6 +17,12 @@ const MAX_DURATION = 60;
 const DEFAULT_DURATION = 10;
 
 type Candidate = { auction: AuctionSummary; artistName: string | null; inShow: boolean };
+
+/** 라이브에 넣을 수 있는 경매 상태. 서버 편성 검증과 같다. 진행 중이 되면 이미 입찰이 시작돼 넣을 수 없다. */
+const PICKABLE_AUCTION_LABELS: Partial<Record<AuctionSummary['status'], string>> = {
+  SCHEDULED: '경매 예정',
+  PREVIEW: '경매 프리뷰',
+};
 type Picked = { auctionId: number; durationMinutes: string };
 
 /** datetime-local 입력값. 서버는 시간대 없는 한국 시각 문자열을 받는다. */
@@ -60,6 +66,9 @@ export default function LiveShowCreatePage() {
 
   const [candidates, setCandidates] = useState<Candidate[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // 경매 상세 조회에 실패해 목록에서 빠진 경매 수. 고를 경매가 실제로 없는 경우와 구분해 안내한다.
+  const [failedLookups, setFailedLookups] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
   const [liveShowId, setLiveShowId] = useState<number | null>(null);
 
   const [title, setTitle] = useState('');
@@ -72,6 +81,9 @@ export default function LiveShowCreatePage() {
   useEffect(() => {
     if (!isSeller) return;
     const request = new AbortController();
+    setCandidates(null);
+    setLoadError(null);
+    setFailedLookups(0);
     (async () => {
       try {
         const [page, { taken, liveShowId: currentLiveId }] = await Promise.all([
@@ -91,6 +103,7 @@ export default function LiveShowCreatePage() {
         );
         if (request.signal.aborted) return;
         setLiveShowId(currentLiveId);
+        setFailedLookups(summaries.filter((item) => item == null).length);
         setCandidates(
           summaries.filter(
             (item): item is Candidate =>
@@ -102,7 +115,7 @@ export default function LiveShowCreatePage() {
       }
     })();
     return () => request.abort();
-  }, [isSeller, member?.id]);
+  }, [isSeller, member?.id, reloadKey]);
 
   const byId = useMemo(() => new Map((candidates ?? []).map((c) => [c.auction.id, c])), [candidates]);
 
@@ -243,16 +256,42 @@ export default function LiveShowCreatePage() {
 
           <section aria-labelledby="pick-heading">
             <h2 id="pick-heading" className="text-[13px] font-bold">
-              진행할 작품 <span className="font-normal text-copy-secondary">시작 전 경매만 고를 수 있어요</span>
+              진행할 작품 <span className="font-normal text-copy-secondary">경매 상태가 예정·프리뷰인 작품만 고를 수 있어요</span>
             </h2>
+            {candidates !== null && failedLookups > 0 && (
+              <div role="alert" className="mt-2 flex items-center gap-3 rounded-[10px] bg-[#fff4e5] p-4 text-[13px] leading-6">
+                <p className="min-w-0 flex-1">
+                  {candidates.length === 0
+                    ? `경매 ${failedLookups}건의 정보를 불러오지 못했습니다. 고를 수 있는 경매가 있을 수 있으니 다시 불러와 주세요.`
+                    : `경매 ${failedLookups}건의 정보를 불러오지 못해 목록에서 뺐습니다. 아래 경매는 그대로 고를 수 있습니다.`}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setReloadKey((key) => key + 1)}
+                  className="shrink-0 rounded-full border border-copy-primary px-3 py-1.5 text-[12px] font-bold"
+                >
+                  다시 불러오기
+                </button>
+              </div>
+            )}
             {loadError ? (
               <p className="mt-2 rounded-[10px] bg-surface-muted p-4 text-[13px]">{loadError}</p>
             ) : candidates === null ? (
               <p className="mt-2 text-[13px] text-copy-secondary">불러오는 중...</p>
             ) : candidates.length === 0 ? (
-              <p className="mt-2 rounded-[10px] bg-surface-muted p-4 text-[13px] leading-6">
-                고를 수 있는 경매가 없습니다. 관리자가 작품을 승인하고 경매를 열면 여기에 나타납니다.
-              </p>
+              failedLookups > 0 ? null : (
+                <div className="mt-2 space-y-1 rounded-[10px] bg-surface-muted p-4 text-[13px] leading-6">
+                  <p className="font-semibold">고를 수 있는 경매가 없습니다.</p>
+                  <p>
+                    작품이 승인된 뒤 관리자가 <strong>경매 생성</strong>을 해야 여기에 나타납니다. 작품 승인만으로는 경매가
+                    만들어지지 않습니다.
+                  </p>
+                  <p>
+                    경매 상태가 <strong>예정</strong> 또는 <strong>프리뷰</strong>일 때만 고를 수 있고, 진행 중이나 마감된
+                    경매는 넣을 수 없습니다. 라이브에 넣은 작품의 입찰은 방송 중 진행자가 그 작품 차례를 열 때 시작됩니다.
+                  </p>
+                </div>
+              )
             ) : (
               <ul className="mt-2 space-y-2">
                 {candidates.map(({ auction, artistName, inShow }) => {
@@ -276,7 +315,9 @@ export default function LiveShowCreatePage() {
                           <span className="block truncate text-[12px] text-copy-secondary">
                             {inShow
                               ? '다른 라이브에 편성됨'
-                              : [artistName, `시작가 ${formatWon(auction.startPrice)}`].filter(Boolean).join(' · ')}
+                              : [PICKABLE_AUCTION_LABELS[auction.status], artistName, `시작가 ${formatWon(auction.startPrice)}`]
+                                  .filter(Boolean)
+                                  .join(' · ')}
                           </span>
                         </span>
                         <span
