@@ -192,8 +192,9 @@ export default function AdminArtworkRow({
             id {artwork.id} · {artwork.category ?? '카테고리 미정'}
           </p>
         </div>
+        {/* 작품 상태와 경매 상태에 같은 '프리뷰'가 있어 어느 쪽 상태인지 함께 적는다. */}
         <span className="shrink-0 rounded-full bg-[#f7f8f4] px-2.5 py-1 text-[12px] font-semibold text-[#171717]">
-          {ARTWORK_STATUS_LABELS[artwork.status]}
+          작품 {ARTWORK_STATUS_LABELS[artwork.status]}
         </span>
       </div>
 
@@ -221,6 +222,11 @@ export default function AdminArtworkRow({
       {/* 폼을 닫아도 다시 열 때 기존 입력을 유지한다. */}
       <div className="mt-3" hidden={!canCreateAuction}>
         {canCreateAuction && !showCreateForm && (
+          <p className="mb-2 text-[11px] leading-5 text-[#73756f]">
+            연결된 경매가 없습니다. 경매를 생성해야 위탁자가 라이브에 편성할 수 있습니다.
+          </p>
+        )}
+        {canCreateAuction && !showCreateForm && (
           <button
             type="button"
             disabled={busy}
@@ -246,7 +252,7 @@ export default function AdminArtworkRow({
         <div className="mt-3 flex items-center gap-2 rounded-[10px] bg-[#f7f8f4] p-3">
           <div className="min-w-0 flex-1">
             <p className="text-[12px] text-[#73756f]">
-              경매 #{auction.id} · 현재가 {auction.currentPrice.toLocaleString()}원
+              경매 #{auction.id} · 경매 {AUCTION_STATUS_LABELS[auction.status]} · 현재가 {auction.currentPrice.toLocaleString()}원
             </p>
             <select
               disabled={busy || auction.status === 'CLOSED'}
@@ -271,6 +277,12 @@ export default function AdminArtworkRow({
             변경
           </button>
         </div>
+      )}
+      {(auction?.status === 'SCHEDULED' || auction?.status === 'PREVIEW') && (
+        <p className="mt-1.5 text-[11px] leading-5 text-[#73756f]">
+          예정·프리뷰 경매는 위탁자가 라이브에 편성할 수 있습니다. 진행 중으로 바꾸면 입찰이 바로 시작돼 라이브에 넣을 수
+          없습니다. 이미 라이브에 편성된 경매는 진행자가 작품 차례를 열 때 시작합니다.
+        </p>
       )}
 
       {auction?.status === 'CLOSED' && artwork.status !== 'REJECTED' && (
