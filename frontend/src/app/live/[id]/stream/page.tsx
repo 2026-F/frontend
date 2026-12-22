@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import type { Stage as IvsStage } from "amazon-ivs-web-broadcast";
-import { endLiveShow, errorMessage, issueLiveShowToken, openNextLot, startLiveShow } from "@/lib/api";
+import { endLiveShow, errorMessage, fetchLiveShow, issueLiveShowToken, openNextLot, startLiveShow } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import LiveBidBar from "@/components/live/LiveBidBar";
 import LiveChat from "@/components/live/LiveChat";
@@ -12,13 +11,7 @@ import EndLiveConfirmDialog from "@/components/live/EndLiveConfirmDialog";
 import LivePortraitShell, { LiveBadge, LiveScrim } from "@/components/live/LivePortraitShell";
 import { lotLabel } from "@/components/live/lotLabel";
 import { useLiveShow } from "@/components/live/useLiveShow";
-
-// 쇼츠처럼 세로(9:16)로 찍는다. ideal이라 카메라가 못 맞추면 가까운 값으로 열리고, 화면은 object-cover로 채운다.
-const PORTRAIT_VIDEO: MediaTrackConstraints = {
-  width: { ideal: 720 },
-  height: { ideal: 1280 },
-  aspectRatio: { ideal: 9 / 16 },
-};
+import { publisherError, useStagePublisher } from "@/components/live/useStagePublisher";
 
 // 뒤로 가기를 한 번 받아 내려고 현재 주소 위에 쌓는 history 항목 표시
 const LEAVE_GUARD_KEY = "liveShowLeaveGuard";
@@ -34,18 +27,16 @@ const END_DESCRIPTION =
 const LEAVE_DESCRIPTION =
   "이 화면을 나가면 방송이 종료됩니다. 아직 열지 않은 작품은 이 라이브에서 빠지고, 입찰 중인 작품은 마감 시각까지 입찰을 받습니다.";
 
-class NotPublisherError extends Error {
-  constructor() {
-    super("이 라이브의 진행자로 확인되지 않았습니다.");
-  }
-}
-
 /**
  * 라이브 편성 진행자 화면. 방송을 시작하고, 작품 경매가 마감되면 다음 작품을 열고, 방송을 끝낸다.
  * 진행자 확인은 서버가 한다. 화면은 진행자가 아니면 조작 버튼을 숨길 뿐이다.
  */
 export default function LiveShowStreamPage() {
   const params = useParams<{ id: string }>();
+  return <LiveShowStream key={params.id} params={params} />;
+}
+
+function LiveShowStream({ params }: { params: { id: string } }) {
   const router = useRouter();
   const showId = Number(params.id);
   const { show, setShow, currentLot, loadFailed, notFound, reload } = useLiveShow(showId);
@@ -57,98 +48,88 @@ export default function LiveShowStreamPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
+  const [startFailed, setStartFailed] = useState(false);
   const [showShare, setShowShare] = useState(false);
   const [endConfirm, setEndConfirm] = useState<EndConfirm | null>(null);
   // 방송을 끝내고 떠나는 중이면 그 뒤의 popstate는 막지 않는다.
   const leavingRef = useRef(false);
 
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const stageRef = useRef<IvsStage | null>(null);
-  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const { videoRef, begin, stop } = useStagePublisher(showId);
 
   const isHost = mounted && member != null && show != null && member.id === show.hostId;
   const isLive = show?.status === "LIVE";
   const nextLot = show?.lots.find((lot) => lot.status === "WAITING") ?? null;
   const watchUrl = typeof window !== "undefined" ? `${window.location.origin}/live/${showId}` : "";
 
-  const stopCamera = () => {
-    mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
-    mediaStreamRef.current = null;
-    if (videoRef.current) videoRef.current.srcObject = null;
-  };
-
   const leaveStage = () => {
-    stageRef.current?.leave();
-    stageRef.current = null;
-    stopCamera();
+    stop();
     setPublishing(false);
   };
 
-  // 카메라와 마이크는 버튼을 누른 뒤에 연다.
-  const openCamera = async () => {
-    if (mediaStreamRef.current) return mediaStreamRef.current;
-    const mediaStream = await navigator.mediaDevices.getUserMedia({ video: PORTRAIT_VIDEO, audio: true });
-    mediaStreamRef.current = mediaStream;
-    if (videoRef.current) videoRef.current.srcObject = mediaStream;
-    return mediaStream;
-  };
-
-  const joinAsPublisher = async (mediaStream: MediaStream) => {
-    const { Stage, LocalStageStream, SubscribeType } = await import("amazon-ivs-web-broadcast");
-    const localVideo = new LocalStageStream(mediaStream.getVideoTracks()[0]);
-    const localAudio = new LocalStageStream(mediaStream.getAudioTracks()[0]);
-    const { token, role } = await issueLiveShowToken(showId);
-    if (role !== "PUBLISH") throw new NotPublisherError();
-
-    const stage = new Stage(token, {
-      stageStreamsToPublish: () => [localVideo, localAudio],
-      shouldPublishParticipant: () => true,
-      shouldSubscribeToParticipant: () => SubscribeType.NONE,
-    });
-    stageRef.current = stage;
-    await stage.join();
-    setPublishing(true);
-  };
-
-  // 카메라 권한, 진행자 확인, 서버 오류를 사람이 읽을 문구로 바꾼다.
-  const describeError = (e: unknown, fallback: string) => {
-    if (e instanceof DOMException && (e.name === "NotAllowedError" || e.name === "SecurityError")) {
-      return "카메라와 마이크 권한을 허용해 주세요.";
-    }
-    if (e instanceof DOMException && e.name === "NotFoundError") return "사용할 수 있는 카메라나 마이크가 없습니다.";
-    if (e instanceof NotPublisherError) return e.message;
-    return errorMessage(e, fallback);
-  };
-
   const handleStart = async () => {
+    if (busy) return;
     setBusy(true);
     setError(null);
+    setStartFailed(false);
+    const attempt = begin();
+    let started = false;
     try {
-      // 카메라를 먼저 열어, 권한이 없으면 방송(유료 스테이지)을 만들지 않는다.
-      const mediaStream = await openCamera();
-      const started = await startLiveShow(showId);
-      setShow(started);
-      await joinAsPublisher(mediaStream);
+      await attempt.open();
+      attempt.signal.throwIfAborted();
+      const detail = await startLiveShow(showId);
+      started = true;
+      if (!attempt.signal.aborted) setShow(detail);
+      await attempt.join(() => issueLiveShowToken(showId));
+      setPublishing(true);
     } catch (e) {
-      setError(describeError(e, "방송 시작에 실패했습니다."));
-      if (!stageRef.current) stopCamera();
-      void reload();
+      attempt.release();
+      const message = publisherError(e, "방송 시작에 실패했습니다.");
+      if (started) {
+        if (!attempt.signal.aborted) setStartFailed(true);
+        try {
+          const ended = await endLiveShow(showId);
+          if (!attempt.signal.aborted) {
+            setShow(ended);
+            setError(`${message} 방송을 종료했습니다. 새 라이브를 만들어 다시 시작해 주세요.`);
+          }
+        } catch {
+          if (!attempt.signal.aborted) {
+            setError(`${message} 방송 종료를 확인하지 못했습니다. 종료 버튼으로 다시 시도해 주세요.`);
+            try {
+              const latest = await fetchLiveShow(showId);
+              if (!attempt.signal.aborted) {
+                setShow(latest);
+                if (latest.status === "ENDED") {
+                  setError(`${message} 방송을 종료했습니다. 새 라이브를 만들어 다시 시작해 주세요.`);
+                }
+              }
+            } catch { /* 마지막 확인 상태를 유지하고 종료 재시도를 제공한다. */ }
+          }
+        }
+      } else if (!attempt.signal.aborted) {
+        setError(message);
+        void reload();
+      }
     } finally {
-      setBusy(false);
+      if (!attempt.signal.aborted) setBusy(false);
     }
   };
 
-  // 이미 방송 중인 라이브에 다시 들어왔을 때(새로고침 등) 송출만 다시 연결한다.
+  // 기존 방송 재연결 실패는 실제 방송을 종료하지 않고 재시도를 제공한다.
   const handleRejoin = async () => {
+    if (busy) return;
     setBusy(true);
     setError(null);
+    const attempt = begin();
     try {
-      await joinAsPublisher(await openCamera());
+      await attempt.open();
+      await attempt.join(() => issueLiveShowToken(showId));
+      setPublishing(true);
     } catch (e) {
-      setError(describeError(e, "송출을 다시 연결하지 못했습니다."));
-      if (!stageRef.current) stopCamera();
+      attempt.release();
+      if (!attempt.signal.aborted) setError(publisherError(e, "송출을 다시 연결하지 못했습니다."));
     } finally {
-      setBusy(false);
+      if (!attempt.signal.aborted) setBusy(false);
     }
   };
 
@@ -164,12 +145,6 @@ export default function LiveShowStreamPage() {
       setBusy(false);
     }
   };
-
-  // 화면을 떠나면 카메라와 스테이지 연결을 정리한다.
-  useEffect(() => {
-    return () => leaveStage();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   /**
    * 방송 중 진행자의 뒤로 가기를 가로채 방송 종료를 먼저 확인받는다.
@@ -252,9 +227,11 @@ export default function LiveShowStreamPage() {
               ? "방송을 종료했습니다."
               : show.status === "SCHEDULED"
                 ? "세로 화면으로 송출됩니다. 휴대폰을 세워서 시작하세요."
-                : publishing
-                  ? null
-                  : "방송 중입니다. 송출을 다시 연결하세요.";
+                : startFailed
+                  ? "송출 시작에 실패했습니다. 방송 종료를 다시 시도해 주세요."
+                  : publishing
+                    ? null
+                    : "방송 중입니다. 송출을 다시 연결하세요.";
 
   return (
     <LivePortraitShell>
@@ -283,13 +260,15 @@ export default function LiveShowStreamPage() {
         </div>
         {isHost && isLive && (
           <>
-            <button
-              type="button"
-              onClick={() => setShowShare((value) => !value)}
-              className="rounded-full bg-black/40 px-3 py-1.5 text-xs font-semibold"
-            >
-              공유
-            </button>
+            {!startFailed && (
+              <button
+                type="button"
+                onClick={() => setShowShare((value) => !value)}
+                className="rounded-full bg-black/40 px-3 py-1.5 text-xs font-semibold"
+              >
+                공유
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setEndConfirm("end")}
@@ -302,7 +281,7 @@ export default function LiveShowStreamPage() {
         )}
       </div>
 
-      {isHost && isLive && showShare && (
+      {isHost && isLive && !startFailed && showShare && (
         <div className="absolute inset-x-4 top-[72px] rounded-2xl bg-black/70 p-4 text-sm backdrop-blur">
           <p className="font-semibold">시청 링크</p>
           <a href={watchUrl} target="_blank" rel="noreferrer" className="break-all text-lime-soft underline">
@@ -319,7 +298,15 @@ export default function LiveShowStreamPage() {
               {busy ? "준비 중..." : "방송 시작"}
             </button>
           )}
-          {isHost && isLive && !publishing && (
+          {isHost && show?.status === "ENDED" && startFailed && (
+            <Link href="/live/new" className="btn-primary">새 라이브 만들기</Link>
+          )}
+          {isHost && isLive && startFailed && (
+            <button type="button" onClick={() => setEndConfirm("end")} disabled={busy} className="btn-primary">
+              방송 종료 다시 시도
+            </button>
+          )}
+          {isHost && isLive && !publishing && !startFailed && (
             <button type="button" onClick={handleRejoin} disabled={busy} className="btn-primary">
               {busy ? "연결 중..." : "송출 다시 연결"}
             </button>
@@ -339,7 +326,7 @@ export default function LiveShowStreamPage() {
       )}
 
       {/* 진행자도 같은 채팅에 참여한다. 채팅은 방송 중에만 보낼 수 있다. */}
-      {isHost && isLive && show && (
+      {isHost && isLive && !startFailed && show && (
         <LiveChat
           channel={{ kind: "show", id: show.id }}
           above={
