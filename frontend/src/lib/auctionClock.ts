@@ -5,8 +5,8 @@ export interface AuctionClock {
   receivedAt: number;
 }
 
-// Spring LocalDateTime has no offset. Parse both server values on the same
-// timeline so the browser's time zone never affects their difference.
+// 서버 LocalDateTime에는 시간대 오프셋이 없다. 서버 시각과 마감 시각에 동일한 기준을
+// 적용해 시간 차이를 계산한다. 실제 시각 표시와는 별개다.
 export function auctionTimestamp(value: string) {
   return Date.parse(/(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : `${value}Z`);
 }
