@@ -48,7 +48,7 @@ export default function LiveShowStreamPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const showId = Number(params.id);
-  const { show, setShow, currentLot, loadFailed, notFound, reload } = useLiveShow(showId);
+  const { show, setShow, currentLot, isCanceled, loadFailed, notFound, reload, cancel } = useLiveShow(showId);
   const member = useAuth((state) => state.member);
 
   const [mounted, setMounted] = useState(false);
@@ -58,6 +58,7 @@ export default function LiveShowStreamPage() {
   const [error, setError] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [showShare, setShowShare] = useState(false);
+  const [cancelConfirm, setCancelConfirm] = useState(false);
   const [endConfirm, setEndConfirm] = useState<EndConfirm | null>(null);
   // 방송을 끝내고 떠나는 중이면 그 뒤의 popstate는 막지 않는다.
   const leavingRef = useRef(false);
@@ -148,6 +149,21 @@ export default function LiveShowStreamPage() {
       setError(describeError(e, "송출을 다시 연결하지 못했습니다."));
       if (!stageRef.current) stopCamera();
     } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCancel = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await cancel();
+    } catch (e) {
+      setError(errorMessage(e, "라이브 예약을 취소하지 못했습니다. 다시 시도해 주세요."));
+      void reload();
+    } finally {
+      setCancelConfirm(false);
       setBusy(false);
     }
   };
@@ -248,7 +264,9 @@ export default function LiveShowStreamPage() {
           ? "로그인한 진행자만 송출할 수 있습니다."
           : !isHost
             ? "이 라이브의 진행자만 송출할 수 있습니다."
-            : show.status === "ENDED"
+            : isCanceled
+              ? "라이브 예약이 취소됐어요"
+              : show.status === "ENDED"
               ? "방송을 종료했습니다."
               : show.status === "SCHEDULED"
                 ? "세로 화면으로 송출됩니다. 휴대폰을 세워서 시작하세요."
@@ -315,9 +333,18 @@ export default function LiveShowStreamPage() {
         <div className="absolute inset-x-6 top-1/3 flex flex-col items-center gap-4 text-center">
           <p className="text-sm text-white/80">{statusText}</p>
           {isHost && show?.status === "SCHEDULED" && (
-            <button type="button" onClick={handleStart} disabled={busy} className="btn-primary">
-              {busy ? "준비 중..." : "방송 시작"}
-            </button>
+            <>
+              <button type="button" onClick={handleStart} disabled={busy} className="btn-primary">
+                {busy ? "준비 중..." : "방송 시작"}
+              </button>
+              <button type="button" onClick={() => setCancelConfirm(true)} disabled={busy}
+                className="rounded-full border border-white/50 px-4 py-2 text-sm font-semibold disabled:opacity-40">
+                라이브 취소
+              </button>
+            </>
+          )}
+          {isHost && isCanceled && (
+            <Link href="/live/new" className="btn-primary">새 라이브 만들기</Link>
           )}
           {isHost && isLive && !publishing && (
             <button type="button" onClick={handleRejoin} disabled={busy} className="btn-primary">
@@ -365,6 +392,18 @@ export default function LiveShowStreamPage() {
         />
       )}
 
+      {cancelConfirm && isHost && show?.status === "SCHEDULED" && (
+        <EndLiveConfirmDialog
+          title="라이브 예약을 취소할까요?"
+          description="예약 목록에서 사라지며, 편성한 작품은 다른 라이브에 다시 넣을 수 있어요."
+          cancelLabel="예약 유지"
+          confirmLabel="라이브 취소"
+          busyLabel="취소 중..."
+          busy={busy}
+          onCancel={() => setCancelConfirm(false)}
+          onConfirm={handleCancel}
+        />
+      )}
       {endConfirm && guardLeave && (
         <EndLiveConfirmDialog
           description={endConfirm === "end" ? END_DESCRIPTION : LEAVE_DESCRIPTION}

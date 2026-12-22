@@ -16,7 +16,7 @@ import { useStageViewer } from "@/components/live/useStageViewer";
 export default function LiveShowWatchPage() {
   const params = useParams<{ id: string }>();
   const showId = Number(params.id);
-  const { show, currentLot, isEnded, loadFailed, notFound } = useLiveShow(showId);
+  const { show, currentLot, isEnded, isCanceled, loadFailed, notFound } = useLiveShow(showId);
 
   const isLive = show?.status === "LIVE";
   const hostReconnecting = isLive && show?.hostReconnecting === true;
@@ -34,7 +34,9 @@ export default function LiveShowWatchPage() {
   }, [currentLotId, firstLotId]);
   const selectedLot = show?.lots.find((lot) => lot.lotId === selectedLotId) ?? currentLot ?? show?.lots[0] ?? null;
 
-  const statusText = isEnded
+  const statusText = isCanceled
+    ? "라이브 예약이 취소됐어요"
+    : isEnded
     ? "방송이 종료됐어요"
     : notFound
       ? "라이브를 찾을 수 없습니다."
@@ -93,7 +95,7 @@ export default function LiveShowWatchPage() {
         )
       )}
 
-      {show && (
+      {show && !isCanceled && (
         <LiveChat
           channel={{ kind: "show", id: show.id }}
           // 서버는 방송 중(LIVE)에만 채팅을 받는다. 시작 전에는 대화 조회, 채팅 구독, 입력창을 모두 만들지 않고
