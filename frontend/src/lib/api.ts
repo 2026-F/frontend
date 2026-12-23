@@ -623,11 +623,13 @@ export async function requestMediaUploadUrl(
   artworkId: number,
   fileName: string,
   contentType: string,
+  request: MemberRequest,
 ): Promise<PresignedUploadResponse> {
   const res = await api.post<PresignedUploadResponse>(
     `/api/artworks/${artworkId}/media/presigned-url`,
     null,
     {
+      ...memberRequestConfig(request),
       params: { fileName, contentType },
     },
   );
@@ -638,35 +640,23 @@ export async function completeMediaUpload(
   artworkId: number,
   objectKey: string,
   mediaType: PresignedUploadResponse['mediaType'],
+  request: MemberRequest,
 ): Promise<void> {
   await api.post(`/api/artworks/${artworkId}/media/complete`, null, {
+    ...memberRequestConfig(request),
     params: { objectKey, mediaType },
   });
 }
 
-/**
- * 파일 하나를 업로드하고 완료 처리까지 한 번에 수행한다.
- * S3 PUT은 공용 axios 인스턴스(기본 Content-Type: application/json, timeout 4초)를 쓰면
- * 서명 불일치·타임아웃이 나기 때문에 fetch로 따로 보낸다.
- */
-export async function uploadArtworkMedia(
-  artworkId: number,
-  file: File,
-): Promise<PresignedUploadResponse> {
-  const contentType = file.type || 'application/octet-stream';
-  const presigned = await requestMediaUploadUrl(artworkId, file.name, contentType);
-
+/** 서명된 URL에는 앱의 인증 헤더를 추가하지 않는다. */
+export async function putArtworkMedia(presigned: PresignedUploadResponse, file: File, signal: AbortSignal) {
   const putRes = await fetch(presigned.uploadUrl, {
     method: 'PUT',
-    headers: { 'Content-Type': contentType },
+    headers: { 'Content-Type': file.type || 'application/octet-stream' },
     body: file,
+    signal,
   });
-  if (!putRes.ok) {
-    throw new Error(`미디어 업로드 실패 (status=${putRes.status})`);
-  }
-
-  await completeMediaUpload(artworkId, presigned.objectKey, presigned.mediaType);
-  return presigned;
+  if (!putRes.ok) throw new Error(`미디어 전송 실패 (HTTP ${putRes.status})`);
 }
 
 // -----------------------------------------------------------------------
