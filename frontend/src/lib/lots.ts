@@ -19,6 +19,13 @@ export function summaryOf(detail: ArtworkDetail): Artwork {
 }
 export async function getLots(params?: ArtworkQuery, signal?: AbortSignal): Promise<PageResponse<CatalogItem>> {
   const page = await fetchArtworkPage(params, signal);
+  if (params?.auctionStatuses?.length) {
+    const requested = params.auctionStatuses;
+    const applied = page.auctionStatuses ?? [];
+    if (requested.length !== applied.length || !requested.every((status) => applied.includes(status))) {
+      throw new Error('서버 경매 상태 필터를 확인하지 못했습니다.');
+    }
+  }
   const content = await Promise.all(
     page.content.map(async (artwork) => {
       if (artwork.auctionId == null) return item(artwork, null);

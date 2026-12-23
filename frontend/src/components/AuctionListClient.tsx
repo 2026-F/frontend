@@ -1,7 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AuctionStatus, CatalogItem, PageResponse } from '@/types';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { AUCTION_FILTERS, auctionFilter } from '@/lib/catalogDisplay';
+import type { CatalogItem, PageResponse } from '@/types';
 import AuctionCard from '@/components/AuctionCard';
 import PageNavigation from '@/components/PageNavigation';
 import { fetchAuctionLive } from '@/lib/api';
@@ -11,19 +13,17 @@ import { getLots } from '@/lib/lots';
 const REFRESH_INTERVAL_MS = 30_000;
 const PARTIAL_ERROR = '일부 경매 정보를 갱신하지 못했습니다.';
 
-const FILTERS: { key: string; label: string; match: (s: AuctionStatus) => boolean }[] = [
-  { key: 'all', label: '전체', match: () => true },
-  { key: 'ongoing', label: '진행중', match: (s) => s === 'ONGOING' || s === 'EXTENDED' },
-  { key: 'preview', label: '입찰 전', match: (s) => s === 'PREVIEW' || s === 'SCHEDULED' },
-  { key: 'closed', label: '마감', match: (s) => s === 'CLOSED' },
-];
-
-export default function AuctionListClient({ initialPage }: { initialPage: PageResponse<CatalogItem> }) {
+export default function AuctionListClient({ initialPage, query, filter }: {
+  initialPage: PageResponse<CatalogItem> | null;
+  query: { page: number; size: number };
+  filter: string;
+}) {
   const [page, setPage] = useState(initialPage);
-  const [filter, setFilter] = useState('all');
+  const selected = auctionFilter(filter);
+  const auctionStatuses = selected.statuses;
   const [clock, setClock] = useState<AuctionClock | null>(null);
   const [error, setError] = useState<string | null>(
-    initialPage.content.some((item) => item.auctionError) ? PARTIAL_ERROR : null,
+    initialPage?.content.some((item) => item.auctionError) ? PARTIAL_ERROR : null,
   );
   const [clockFailed, setClockFailed] = useState(false);
   const [pending, setPending] = useState(false);
@@ -36,15 +36,16 @@ export default function AuctionListClient({ initialPage }: { initialPage: PageRe
     requestRef.current = request;
     setPending(true);
     try {
-      const next = clockOnly ? initialPage : await getLots(
-        { page: initialPage.page, size: initialPage.size },
+      const onlyClock = clockOnly && initialPage !== null;
+      const next = onlyClock ? initialPage : await getLots(
+        { page: query.page, size: query.size, auctionStatuses },
         signal,
       );
       if (signal.aborted) return;
-      if (!clockOnly) {
+      if (!onlyClock) {
         setError(next.content.some((item) => item.auctionError) ? PARTIAL_ERROR : null);
         setPage((previous) => {
-          const previousLots = new Map(previous.content.map((item) => [item.artwork.id, item.auction]));
+          const previousLots = new Map((previous?.content ?? []).map((item) => [item.artwork.id, item.auction]));
           return {
             ...next,
             content: next.content.map((item) => {
@@ -72,15 +73,19 @@ export default function AuctionListClient({ initialPage }: { initialPage: PageRe
       } catch {
         if (!signal.aborted) setClockFailed(true);
       }
-    } catch {
-      if (!signal.aborted) setError('경매 목록을 갱신하지 못했습니다. 마지막으로 불러온 정보를 표시합니다.');
+    } catch (error) {
+      if (!signal.aborted) setError(
+        error instanceof Error && error.message === '서버 경매 상태 필터를 확인하지 못했습니다.'
+          ? error.message
+          : '경매 목록을 불러오지 못했습니다. 다시 시도해 주세요.',
+      );
     } finally {
       if (requestRef.current === request) {
         requestRef.current = undefined;
         setPending(false);
       }
     }
-  }, [initialPage]);
+  }, [initialPage, query.page, query.size, auctionStatuses]);
 
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | undefined;
@@ -92,7 +97,7 @@ export default function AuctionListClient({ initialPage }: { initialPage: PageRe
       if (!document.hidden) void refresh();
       schedule();
     };
-    if (!document.hidden) void refresh(true);
+    if (!document.hidden) void refresh(Boolean(initialPage));
     schedule();
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
@@ -101,15 +106,7 @@ export default function AuctionListClient({ initialPage }: { initialPage: PageRe
       requestRef.current = undefined;
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [refresh]);
-
-  const lots = page.content;
-  const filtered = useMemo(() => {
-    const active = FILTERS.find((f) => f.key === filter) ?? FILTERS[0];
-    return lots.filter(
-      (lot) => filter === 'all' || (lot.auction !== null && active.match(lot.auction.status)),
-    );
-  }, [lots, filter]);
+  }, [refresh, initialPage]);
 
   return (
     <div className="flex flex-col gap-5">
@@ -128,14 +125,14 @@ export default function AuctionListClient({ initialPage }: { initialPage: PageRe
         </div>
       )}
       <p className="text-xs text-copy-secondary">
-        상태 필터는 현재 페이지에만 적용됩니다. 경매 없는 작품은 전체에서 확인할 수 있습니다.
+        전체 경매 목록에 상태 필터가 적용됩니다. 경매 없는 작품은 전체에서 확인할 수 있습니다.
       </p>
       <div className="flex flex-wrap gap-2">
-        {FILTERS.map((f) => (
-          <button
+        {AUCTION_FILTERS.map((f) => (
+          <Link
             key={f.key}
-            type="button"
-            onClick={() => setFilter(f.key)}
+            href={`/auctions?page=0&size=${query.size}&filter=${f.key}`}
+            aria-current={filter === f.key ? 'page' : undefined}
             className={`rounded-full border px-3 py-1.5 text-xs transition ${
               filter === f.key
                 ? 'border-[#171717] bg-[#171717] font-semibold text-lime-highlight'
@@ -143,22 +140,29 @@ export default function AuctionListClient({ initialPage }: { initialPage: PageRe
             }`}
           >
             {f.label}
-          </button>
+          </Link>
         ))}
       </div>
 
-      {filtered.length === 0 ? (
+      {!page ? (
+        <p className="py-16 text-center text-sm text-copy-secondary">{error ? '경매 목록을 불러오지 못했습니다.' : '경매 목록을 불러오는 중...'}</p>
+      ) : page.content.length === 0 ? (
         <p className="py-16 text-center text-sm text-copy-secondary">
-          현재 페이지에 해당하는 작품이 없습니다.
+          {page.totalElements > 0 ? '현재 페이지에 작품이 없습니다.' :
+            filter === 'all' ? '표시할 작품이 없습니다.' : '해당 상태의 경매가 없습니다.'}
         </p>
       ) : (
         <div className="grid grid-cols-2 gap-3">
-          {filtered.map((lot) => (
+          {page.content.map((lot) => (
             <AuctionCard key={lot.artwork.id} lot={lot} clock={clock} />
           ))}
         </div>
       )}
-      <PageNavigation page={page} path="/auctions" />
+      {page?.totalElements === 0 && <p className="text-center text-sm text-copy-secondary">총 0점</p>}
+      {page && <PageNavigation page={page} path="/auctions" filter={filter} />}
+      {page && page.totalPages === 0 && page.page > 0 && (
+        <Link href={`/auctions?page=0&size=${query.size}&filter=${filter}`} className="text-center text-sm underline">첫 페이지로</Link>
+      )}
     </div>
   );
 }
