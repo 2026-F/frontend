@@ -516,8 +516,17 @@ export async function createLiveShow(request: LiveShowCreateRequest): Promise<Li
 export async function fetchMyArtworks(
   params?: { page?: number; size?: number },
   signal?: AbortSignal,
+  accessToken?: string,
 ): Promise<PageResponse<MyArtworkSummary>> {
-  const res = await api.get<PageResponse<MyArtworkSummary>>('/api/artworks/mine', { params, signal });
+  const res = await api.get<PageResponse<MyArtworkSummary>>('/api/artworks/mine', {
+    params, signal, ...(accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : {}),
+  });
+  return res.data;
+}
+
+/** 심사 대기·반려 작품도 소유자 본인만 조회한다. */
+export async function fetchMyArtwork(artworkId: number, request: MemberRequest): Promise<ArtworkDetail> {
+  const res = await api.get<ArtworkDetail>(`/api/artworks/mine/${artworkId}`, memberRequestConfig(request));
   return res.data;
 }
 
