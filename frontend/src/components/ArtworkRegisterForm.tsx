@@ -195,7 +195,7 @@ export default function ArtworkRegisterForm() {
             마이페이지로
           </Link>
           <Link
-            href={`/artworks/${createdArtwork.id}`}
+            href={`/mypage/seller/artworks/${createdArtwork.id}`}
             className="flex h-12 flex-1 items-center justify-center rounded-[8px] bg-[#a8ff00] text-[13px] font-bold"
           >
             등록한 작품 보기
