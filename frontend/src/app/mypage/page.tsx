@@ -110,6 +110,13 @@ export default function MyPage() {
               </span>
             </Link>
             <Link
+              href="/mypage/seller/artworks"
+              className="flex min-h-[70px] items-center justify-between border-b border-[#dedfd9] text-[16px] font-bold"
+            >
+              내 작품 관리
+              <span className="text-[25px] font-normal" aria-hidden="true">›</span>
+            </Link>
+            <Link
               href="/mypage/seller/artworks/new"
               className="flex min-h-[70px] items-center justify-between border-b border-[#dedfd9] text-[16px] font-bold"
             >

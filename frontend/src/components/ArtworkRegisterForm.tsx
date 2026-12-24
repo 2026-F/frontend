@@ -9,11 +9,13 @@
 import axios from 'axios';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
-import type { ChangeEvent, FormEvent } from 'react';
+import type { FormEvent } from 'react';
 import ArtistPicker from '@/components/ArtistPicker';
-import { createArtwork, errorMessage, uploadArtworkMedia } from '@/lib/api';
+import ArtworkMediaUpload from '@/components/ArtworkMediaUpload';
+import { useAuth } from '@/lib/auth';
+import { createArtwork, errorMessage } from '@/lib/api';
 import { CATEGORY_LABELS } from '@/lib/categories';
-import type { ArtworkCategory, ArtworkDetail, PresignedUploadResponse } from '@/types';
+import type { ArtworkCategory, ArtworkDetail } from '@/types';
 
 const emptyFields = {
   title: '',
@@ -61,6 +63,7 @@ function parseOptionalPositiveInteger(value: string): number | null | undefined 
 }
 
 export default function ArtworkRegisterForm() {
+  const { member, accessToken } = useAuth();
   const [artistId, setArtistId] = useState<number | null>(null);
   const [artistName, setArtistName] = useState<string | null>(null);
 
@@ -71,9 +74,6 @@ export default function ArtworkRegisterForm() {
   const requestPending = useRef(false);
 
   const [createdArtwork, setCreatedArtwork] = useState<ArtworkDetail | null>(null);
-  const [uploadedMedia, setUploadedMedia] = useState<PresignedUploadResponse[]>([]);
-  const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
 
   const updateField = <K extends keyof typeof emptyFields>(key: K, value: (typeof emptyFields)[K]) => {
     setFields((prev) => ({ ...prev, [key]: value }));
@@ -172,23 +172,6 @@ export default function ArtworkRegisterForm() {
     }
   };
 
-  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = ''; // 같은 파일을 다시 선택해도 onChange가 또 발생하도록 리셋
-    if (!file || !createdArtwork) return;
-
-    setUploadError(null);
-    setUploading(true);
-    try {
-      const presigned = await uploadArtworkMedia(createdArtwork.id, file);
-      setUploadedMedia((prev) => [...prev, presigned]);
-    } catch (cause) {
-      setUploadError(errorMessage(cause, '파일 업로드에 실패했습니다. 다시 시도해 주세요.'));
-    } finally {
-      setUploading(false);
-    }
-  };
-
   if (createdArtwork) {
     return (
       <section className="mt-8 space-y-5" aria-labelledby="artwork-done-heading">
@@ -200,28 +183,9 @@ export default function ArtworkRegisterForm() {
           경매 목록에 공개됩니다. 사진이나 영상을 추가로 올려두면 심사와 전시에 도움이 됩니다.
         </p>
 
-        <div>
-          <label htmlFor="artwork-media" className="block text-[13px] font-semibold">
-            사진 / 영상 업로드 (선택)
-          </label>
-          <input
-            id="artwork-media"
-            type="file"
-            accept="image/*,video/*"
-            disabled={uploading}
-            onChange={handleFileChange}
-            className="mt-2 block w-full text-[13px]"
-          />
-          {uploading && <p className="mt-2 text-[12px] text-[#73756f]">업로드 중...</p>}
-          {uploadError && <p className="mt-2 text-[12px] text-[#c13b32]">{uploadError}</p>}
-          {uploadedMedia.length > 0 && (
-            <ul className="mt-2 space-y-1 text-[12px] text-[#437020]">
-              {uploadedMedia.map((media) => (
-                <li key={media.objectKey}>{media.mediaType} 업로드 완료</li>
-              ))}
-            </ul>
-          )}
-        </div>
+        {member && accessToken && (
+          <ArtworkMediaUpload artworkId={createdArtwork.id} memberId={member.id} accessToken={accessToken} />
+        )}
 
         <div className="flex gap-2">
           <Link
@@ -231,7 +195,7 @@ export default function ArtworkRegisterForm() {
             마이페이지로
           </Link>
           <Link
-            href={`/artworks/${createdArtwork.id}`}
+            href={`/mypage/seller/artworks/${createdArtwork.id}`}
             className="flex h-12 flex-1 items-center justify-center rounded-[8px] bg-[#a8ff00] text-[13px] font-bold"
           >
             등록한 작품 보기
