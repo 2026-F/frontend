@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { createLocalSellerAccounts, cleanupLocalSellerAccounts } from './local-seller-accounts.mjs';
-import { localOrigin, loadManifest } from './local-seller-storage.mjs';
+import { localOrigin, loadManifest, withManifestLock } from './local-seller-storage.mjs';
 
 function fixture(t) {
   const directory = mkdtempSync(path.join(tmpdir(), 'seller-accounts-test-'));
@@ -108,4 +109,19 @@ test('ArtBid 로컬 DB가 없어도 다른 로컬 API로 가입 요청을 보내
   }), /Compose database is unavailable/);
   assert.equal(requested, false);
   assert.equal(readdirSync(f.directory).length, 0);
+});
+
+
+test('강제 종료된 잠금은 회수하고 실행 중인 보유자의 잠금은 유지한다', async (t) => {
+  const f = fixture(t);
+  const file = path.join(f.directory, 'run.json');
+  const module = new URL('./local-seller-storage.mjs', import.meta.url).href;
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e',
+    `import { withManifestLock } from ${JSON.stringify(module)}; await withManifestLock(process.argv[1], () => process.exit(42));`, file]);
+  assert.equal(child.status, 42);
+  await withManifestLock(file, async () => {
+    await assert.rejects(withManifestLock(file, () => assert.fail('live lock was stolen')), /Another account process/);
+  });
+  await withManifestLock(file, async () => {});
+  assert.deepEqual(readdirSync(f.directory), []);
 });
