@@ -92,7 +92,7 @@ test('PUT 성공 후 완료 응답이 유실되어도 새로고침한 뒤 동일
     element.scrollIntoView({ block: 'center' });
   });
   await page.screenshot({ path: testInfo.outputPath('completion-retry.png') });
-  const pending = await page.evaluate(() => localStorage.getItem('artbid-media-pending:7:129'));
+  const pending = await page.evaluate(() => localStorage.getItem('artbid-media-pending:7:129:artworks/129/media/test-photo'));
   expect(JSON.parse(pending!)).toEqual({ objectKey, mediaType: 'PHOTO', phase: 'complete' });
   expect(pending).not.toContain('signature');
   await page.getByRole('button', { name: '업로드 완료 다시 시도' }).click();
@@ -214,4 +214,44 @@ test('새로고침 후 미확인 전송은 완료 요청을 하지 않고 명시
   await expect(page.getByLabel('파일 선택')).toBeEnabled();
   expect(upload.presigns()).toBe(1);
   expect(upload.completions).toHaveLength(0);
+});
+
+
+test('Web Locks 미지원 환경에서 두 탭의 복구 기록을 객체별로 유지한다', async ({ page, context }) => {
+  await signIn(page);
+  const second = await context.newPage();
+  const firstKey = 'artworks/129/media/first';
+  const secondKey = 'artworks/129/media/second';
+  let completePresigns: () => void = () => {};
+  const bothPresigned = new Promise<void>((resolve) => { completePresigns = resolve; });
+  let presigns = 0;
+  const completed: string[] = [];
+  let allowSecondCompletion = false;
+  for (const [tab, key] of [[page, firstKey], [second, secondKey]] as const) {
+    await tab.addInitScript(() => Object.defineProperty(navigator, 'locks', { value: undefined }));
+    await tab.route('/api/artworks/mine/129', (route) => route.fulfill({ json: detail }));
+    await tab.route('/api/artworks/129/media/presigned-url?**', async (route) => {
+      if (++presigns === 2) completePresigns();
+      await bothPresigned;
+      return route.fulfill({ json: { objectKey: key, mediaType: 'PHOTO', uploadUrl: `${new URL(route.request().url()).origin}/test-storage/${key.split('/').at(-1)}` } });
+    });
+    await tab.route('/test-storage/*', (route) => route.fulfill({ status: 200 }));
+    await tab.route('/api/artworks/129/media/complete?**', (route) => {
+      const requested = new URL(route.request().url()).searchParams.get('objectKey');
+      if (requested === secondKey && !allowSecondCompletion) return route.fulfill({ status: 503 });
+      completed.push(requested!);
+      return route.fulfill({ status: 204 });
+    });
+  }
+  await page.goto('/mypage/seller/artworks/129');
+  await second.goto('/mypage/seller/artworks/129');
+  await Promise.all([page.getByLabel('파일 선택').setInputFiles(file), second.getByLabel('파일 선택').setInputFiles(file)]);
+  await expect(page.getByText('미디어 업로드가 완료되었습니다.')).toBeVisible();
+  await expect(second.getByRole('button', { name: '업로드 완료 다시 시도' })).toHaveCount(1);
+  await second.reload();
+  await expect(second.getByRole('button', { name: '업로드 완료 다시 시도' })).toBeVisible();
+  allowSecondCompletion = true;
+  await second.getByRole('button', { name: '업로드 완료 다시 시도' }).click();
+  await expect(second.getByText('미디어 업로드가 완료되었습니다.')).toBeVisible();
+  expect(completed.sort()).toEqual([firstKey, secondKey].sort());
 });
