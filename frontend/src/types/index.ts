@@ -193,6 +193,7 @@ export type SellerProfileUpdateRequest = Partial<SellerProfileRegisterRequest>;
 // 담긴 내부 식별자라 응답에서도 빠진다. 대신 스테이지 참여는 StageToken으로 한다.
 export interface Livestream {
   id: number;
+  sessionId?: string | null;
   auctionId: number;
   status: "SCHEDULED" | "LIVE" | "ENDED";
   startedAt: string | null;

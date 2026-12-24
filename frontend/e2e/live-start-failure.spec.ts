@@ -6,7 +6,7 @@ const scheduled: LiveShowDetail = {
   id: 78, hostId: host.id, hostNickname: host.nickname ?? null, title: '작품 라이브', description: null,
   status: 'SCHEDULED', scheduledAt: null, startedAt: null, endedAt: null, currentLotId: null, lots: [],
 };
-const stream: Livestream = { id: 1, auctionId: 78, status: 'LIVE', startedAt: '2026-12-22T10:00:00', endedAt: null };
+const stream: Livestream = { id: 1, auctionId: 78, sessionId: 'old-session', status: 'LIVE', startedAt: '2026-12-22T10:00:00', endedAt: null };
 
 async function mockCamera(page: Page, deny = false) {
   await page.addInitScript(({ account, deny }) => {
@@ -57,7 +57,8 @@ for (const mode of ['live', 'auctions'] as const) {
       return route.fulfill({ json: showMode ? detail : stream });
     });
     await page.route(showMode ? `${base}/stream/tokens` : `${base}/tokens`, (route) => route.fulfill({ status: 503, json: {} }));
-    await page.route(`${base}/end`, (route) => {
+    await page.route(showMode ? `${base}/end` : `${base}/end-attempt?**`, (route) => {
+      if (!showMode) expect(new URL(route.request().url()).searchParams.get('sessionId')).toBe(stream.sessionId);
       ends++;
       detail = { ...detail, status: 'ENDED' };
       return showMode ? route.fulfill({ json: detail }) : route.fulfill({ status: 204 });
@@ -166,4 +167,29 @@ test('종료 응답이 유실되어도 상세 조회에서 종료를 확인하�
   await expect(page.getByText(/송출 참여 토큰을 발급받지 못했습니다. 방송을 종료했습니다./)).toBeVisible();
   await expect(page.getByRole('link', { name: '새 라이브 만들기' })).toBeVisible();
   await expect.poll(() => trackStates(page)).toEqual(['ended', 'ended']);
+});
+
+
+test('이전 경매 송출 실패 정리가 새로운 방송을 종료하지 않는다', async ({ page }) => {
+  await mockCamera(page);
+  let current = stream;
+  let unguardedEnds = 0;
+  await page.route('/api/auctions/78/stream', (route) => route.fulfill({ json: current }));
+  await page.route('/api/auctions/78/stream/start', (route) => route.fulfill({ json: current }));
+  await page.route('/api/auctions/78/stream/tokens', (route) => {
+    current = { ...stream, sessionId: 'new-session', startedAt: '2026-12-22T10:01:00' };
+    return route.fulfill({ status: 503, json: {} });
+  });
+  await page.route('/api/auctions/78/stream/end', (route) => { unguardedEnds++; return route.fulfill({ status: 204 }); });
+  await page.route('/api/auctions/78/stream/end-attempt?**', (route) => {
+    expect(new URL(route.request().url()).searchParams.get('sessionId')).toBe('old-session');
+    return route.fulfill({ status: 409, json: { code: 'STREAM_ATTEMPT_MISMATCH' } });
+  });
+  await page.route(/\/api\/.+\/chat\/messages/, (route) => route.fulfill({ json: [] }));
+  await page.goto('/auctions/78/stream');
+  await page.getByRole('button', { name: '방송 시작' }).click();
+  await expect(page.getByText(/방송이 변경되었습니다/)).toBeVisible();
+  await expect.poll(() => trackStates(page)).toEqual(['ended', 'ended']);
+  expect(unguardedEnds).toBe(0);
+  expect(current.status).toBe('LIVE');
 });

@@ -5,7 +5,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { endStream, fetchStream, issueStageToken, qrCodeUrl, startStream } from "@/lib/api";
+import { endStream, endStreamAttempt, fetchStream, issueStageToken, qrCodeUrl, startStream } from "@/lib/api";
 import LiveBidBar from "@/components/live/LiveBidBar";
 import LiveChat from "@/components/live/LiveChat";
 import EndLiveConfirmDialog from "@/components/live/EndLiveConfirmDialog";
@@ -59,7 +59,8 @@ function StreamManage({ auctionId }: { auctionId: number }) {
       const message = publisherError(e, "방송 시작에 실패했습니다.");
       if (started) {
         try {
-          await endStream(auctionId);
+          if (!started.sessionId) throw new Error("방송 실행 식별자를 확인하지 못했습니다.");
+          await endStreamAttempt(auctionId, started.sessionId);
           if (!attempt.signal.aborted) {
             setStream({ ...started, status: "ENDED" });
             setError(`${message} 방송을 종료했습니다. 다시 시작해 주세요.`);
@@ -70,6 +71,11 @@ function StreamManage({ auctionId }: { auctionId: number }) {
             try {
               const latest = await fetchStream(auctionId);
               if (!attempt.signal.aborted) {
+                if (started.sessionId && latest.sessionId !== started.sessionId) {
+                  setStream(latest);
+                  setError(`${message} 방송이 변경되었습니다. 현재 방송 상태를 확인해 주세요.`);
+                  return;
+                }
                 setStream(latest);
                 if (latest.status === "ENDED") {
                   setError(`${message} 방송을 종료했습니다. 다시 시작해 주세요.`);
@@ -97,7 +103,8 @@ function StreamManage({ auctionId }: { auctionId: number }) {
     setLoading(true);
     setError(null);
     try {
-      await endStream(auctionId);
+      if (stream?.sessionId) await endStreamAttempt(auctionId, stream.sessionId);
+      else await endStream(auctionId);
     } catch (e: any) {
       setError(e.response?.data?.message ?? "방송 종료에 실패했습니다.");
       setEndConfirm(null);

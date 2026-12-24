@@ -415,6 +415,11 @@ export async function endStream(auctionId: number): Promise<void> {
   await api.post(`/api/auctions/${auctionId}/stream/end`);
 }
 
+/** 자동 실패 정리는 서버가 실행 식별자를 확인하는 API만 사용한다. */
+export async function endStreamAttempt(auctionId: number, sessionId: string): Promise<void> {
+  await api.post(`/api/auctions/${auctionId}/stream/end-attempt`, null, { params: { sessionId } });
+}
+
 export async function fetchStream(auctionId: number): Promise<Livestream> {
   const res = await api.get<Livestream>(`/api/auctions/${auctionId}/stream`);
   return res.data;
