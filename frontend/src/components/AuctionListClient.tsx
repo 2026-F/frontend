@@ -8,7 +8,7 @@ import AuctionCard from '@/components/AuctionCard';
 import PageNavigation from '@/components/PageNavigation';
 import { fetchAuctionLive } from '@/lib/api';
 import { auctionClock, type AuctionClock } from '@/lib/auctionClock';
-import { getLots } from '@/lib/lots';
+import { AUCTION_FILTER_CHANGED, getLots } from '@/lib/lots';
 
 const REFRESH_INTERVAL_MS = 30_000;
 const PARTIAL_ERROR = '일부 경매 정보를 갱신하지 못했습니다.';
@@ -74,11 +74,15 @@ export default function AuctionListClient({ initialPage, query, filter }: {
         if (!signal.aborted) setClockFailed(true);
       }
     } catch (error) {
-      if (!signal.aborted) setError(
-        error instanceof Error && error.message === '서버 경매 상태 필터를 확인하지 못했습니다.'
-          ? error.message
-          : '경매 목록을 불러오지 못했습니다. 다시 시도해 주세요.',
-      );
+      if (!signal.aborted) {
+        const invalidFilter = error instanceof Error && [AUCTION_FILTER_CHANGED, '서버 경매 상태 필터를 확인하지 못했습니다.'].includes(error.message);
+        if (invalidFilter) {
+          setPage(null);
+          setClock(null);
+          setClockFailed(false);
+        }
+        setError(invalidFilter ? error.message : '경매 목록을 불러오지 못했습니다. 다시 시도해 주세요.');
+      }
     } finally {
       if (requestRef.current === request) {
         requestRef.current = undefined;

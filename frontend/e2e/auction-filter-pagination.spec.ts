@@ -16,6 +16,8 @@ async function mockCatalog(page: Page) {
   const requests: { page: number; filter: string | null }[] = [];
   let acknowledgeFilter = true;
   let fail = false;
+  let closeOnDetail: number | null = null;
+  let inconsistentDetails = false;
   await page.route('/api/artworks?**', (route) => {
     const params = new URL(route.request().url()).searchParams;
     const pageNumber = Number(params.get('page') ?? 0);
@@ -37,8 +39,12 @@ async function mockCatalog(page: Page) {
   });
   await page.route(/\/api\/auctions\/\d+\/current-price$/, (route) => {
     const id = Number(new URL(route.request().url()).pathname.split('/')[3]);
+    if (id === closeOnDetail) {
+      statuses[id] = 'CLOSED';
+      closeOnDetail = null;
+    }
     const auction: Auction = {
-      id, artworkId: id - 10, status: statuses[id], startPrice: 100000, currentPrice: 120000,
+      id, artworkId: id - 10, status: inconsistentDetails ? 'CLOSED' : statuses[id], startPrice: 100000, currentPrice: 120000,
       minBidUnit: 10000, previewStart: '2026-12-22T09:00:00', previewEnd: '2026-12-22T10:00:00',
       auctionEndAt: '2026-12-24T10:00:00',
     };
@@ -51,6 +57,8 @@ async function mockCatalog(page: Page) {
     requests, statuses,
     setUnsupported: (value: boolean) => { acknowledgeFilter = !value; },
     setFailed: (value: boolean) => { fail = value; },
+    closeOnDetail: (id: number) => { closeOnDetail = id; },
+    setInconsistentDetails: (value: boolean) => { inconsistentDetails = value; },
   };
 }
 
@@ -117,6 +125,33 @@ test('서버가 아직 필터를 지원하지 않거나 조회가 실패하면 �
   await page.getByRole('button', { name: '다시 시도' }).click();
   await expect(page.getByText('경매 목록을 불러오지 못했습니다. 다시 시도해 주세요.')).toBeVisible();
   state.setFailed(false);
+  await page.getByRole('button', { name: '다시 시도' }).click();
+  await expect(page.getByText('진행 중 작품 A')).toBeVisible();
+});
+
+
+test('목록과 상세 조회 사이 경매가 마감되면 페이지와 집계를 다시 조회한다', async ({ page }) => {
+  const state = await mockCatalog(page);
+  state.closeOnDetail(14);
+  await page.goto('/auctions?filter=ongoing&page=0&size=2');
+  await expect(page.getByText('연장된 작품 B')).toBeVisible();
+  await expect(page.getByText('진행 중 작품 C')).toBeVisible();
+  await expect(page.getByText('진행 중 작품 A')).toHaveCount(0);
+  await expect(page.getByText('1 페이지 · 총 1 페이지 / 2점')).toBeVisible();
+  expect(state.requests.length).toBeGreaterThanOrEqual(2);
+});
+
+test('상태 불일치가 이어지면 이전 카드와 집계를 숨기고 다시 시도할 수 있다', async ({ page }) => {
+  await page.clock.install();
+  const state = await mockCatalog(page);
+  await page.goto('/auctions?filter=ongoing&page=0&size=2');
+  await expect(page.getByText('진행 중 작품 A')).toBeVisible();
+  state.setInconsistentDetails(true);
+  await page.clock.fastForward(31_000);
+  await expect(page.getByText('경매 상태가 변경되어 목록을 확인하지 못했습니다. 다시 시도해 주세요.')).toBeVisible();
+  await expect(page.getByText('진행 중 작품 A')).toHaveCount(0);
+  await expect(page.getByText(/총 2 페이지/)).toHaveCount(0);
+  state.setInconsistentDetails(false);
   await page.getByRole('button', { name: '다시 시도' }).click();
   await expect(page.getByText('진행 중 작품 A')).toBeVisible();
 });
