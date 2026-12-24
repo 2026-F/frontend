@@ -256,6 +256,7 @@ export interface LiveShowDetail {
   scheduledAt: string | null;
   startedAt: string | null;
   endedAt: string | null;
+  canceledAt?: string | null;
   currentLotId: number | null;
   lots: LiveShowLot[];
 }
@@ -296,6 +297,7 @@ export interface MyArtworkSummary {
 // SSE show-state 이벤트. 구독 직후와 방송, 진행자 연결, 작품 차례 상태가 바뀔 때 온다.
 export interface LiveShowState {
   showId: number;
+  canceled?: boolean;
   status: LiveShowStatus;
   hostReconnecting?: boolean;
   currentLotId: number | null;

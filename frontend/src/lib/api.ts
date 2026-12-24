@@ -532,6 +532,12 @@ export async function openNextLot(showId: number): Promise<LiveShowDetail> {
   return res.data;
 }
 
+/** 예정 상태의 라이브를 취소하고 아직 열리지 않은 작품의 편성을 해제한다. */
+export async function cancelLiveShow(showId: number): Promise<LiveShowDetail> {
+  const res = await api.post<LiveShowDetail>(`/api/live-shows/${showId}/cancel`);
+  return res.data;
+}
+
 export async function endLiveShow(showId: number): Promise<LiveShowDetail> {
   const res = await api.post<LiveShowDetail>(`/api/live-shows/${showId}/end`);
   return res.data;

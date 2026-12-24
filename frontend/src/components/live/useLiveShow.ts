@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { fetchLiveShow, subscribeLiveShow } from "@/lib/api";
+import { cancelLiveShow, fetchLiveShow, subscribeLiveShow } from "@/lib/api";
 import type { LiveShowDetail, LiveShowState } from "@/types";
 
 function applyShowState(show: LiveShowDetail, state: LiveShowState): LiveShowDetail {
@@ -11,7 +11,7 @@ function applyShowState(show: LiveShowDetail, state: LiveShowState): LiveShowDet
     // 진행자 재연결 대기 여부도 SSE로 받은 즉시 반영한다(상세 재조회를 기다리지 않음).
     hostReconnecting: state.hostReconnecting,
     currentLotId: state.currentLotId,
-    lots: state.currentLot
+    lots: state.canceled ? [] : state.currentLot
       ? show.lots.map((lot) => (lot.lotId === state.currentLot?.lotId ? state.currentLot : lot))
       : show.lots,
   };
@@ -69,8 +69,18 @@ export function useLiveShow(showId: number) {
     return () => request.abort();
   }, [showId, reload]);
 
+  const cancel = async () => {
+    const request = detailRequest.current;
+    const detail = await cancelLiveShow(showId);
+    if (request?.signal.aborted) return;
+    // 취소 응답 이전에 시작한 상세 요청이 취소 상태를 덮지 않도록 한다.
+    latestRequest.current++;
+    setShow(detail);
+  };
+
   const currentShow = show?.id === showId ? show : null;
   const ended = endedEvent?.showId === showId ? endedEvent : null;
+  const isCanceled = Boolean(currentShow?.canceledAt || ended?.canceled);
   const isEnded = currentShow?.status === "ENDED" || ended !== null;
   const subscribe = !isEnded && (currentShow !== null || loadFailed);
   useEffect(() => {
@@ -95,8 +105,8 @@ export function useLiveShow(showId: number) {
     };
   }, [showId, reload, subscribe]);
 
-  const detail = currentShow && ended && currentShow.status !== "ENDED" ? applyShowState(currentShow, ended) : currentShow;
+  const detail = currentShow && ended && (currentShow.status !== "ENDED" || ended.canceled) ? applyShowState(currentShow, ended) : currentShow;
   const currentLot = detail?.lots.find((lot) => lot.lotId === detail.currentLotId) ?? null;
 
-  return { show: detail, setShow, currentLot, isEnded, loadFailed, notFound, reload };
+  return { show: detail, setShow, currentLot, isEnded, isCanceled, loadFailed, notFound, reload, cancel };
 }
