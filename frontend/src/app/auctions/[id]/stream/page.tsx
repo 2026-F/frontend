@@ -2,96 +2,97 @@
 // Next.js는 기본적으로 서버에서 렌더링하는 컴포넌트인데, 여기선 버튼 클릭·상태(useState) 같은
 // 브라우저 상호작용이 필요하니까 맨 위에 "use client"를 붙여서 "이 파일은 브라우저에서 실행되는 컴포넌트다"라고 선언해야 함.
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { endStream, issueStageToken, qrCodeUrl, startStream } from "@/lib/api";
+import { endStream, endStreamAttempt, fetchStream, issueStageToken, qrCodeUrl, startStream } from "@/lib/api";
 import LiveBidBar from "@/components/live/LiveBidBar";
 import LiveChat from "@/components/live/LiveChat";
 import EndLiveConfirmDialog from "@/components/live/EndLiveConfirmDialog";
 import LivePortraitShell,{ LiveBadge, LiveScrim } from "@/components/live/LivePortraitShell";
 import type { Livestream } from "@/types";
-import type { Stage as IvsStage } from "amazon-ivs-web-broadcast";
-
-// 쇼츠처럼 세로(9:16)로 찍는다. ideal이라 카메라가 못 맞추면 가까운 값으로 열리고,
-// 그 경우에도 미리보기와 시청 화면이 object-cover로 가운데를 잘라 세로를 채운다.
-const PORTRAIT_VIDEO: MediaTrackConstraints = {
-  width: { ideal: 720 },
-  height: { ideal: 1280 },
-  aspectRatio: { ideal: 9 / 16 },
-};
+import { publisherError, useStagePublisher } from "@/components/live/useStagePublisher";
 
 export default function StreamManagePage() {
   // URL이 /auctions/1/stream 이면 params.id === "1" (문자열)이 들어옴.
-  const params = useParams<{ id: string }>();
-  const auctionId = Number(params.id);
+  const { id } = useParams<{ id: string }>();
+  return <StreamManage key={id} auctionId={Number(id)} />;
+}
+
+function StreamManage({ auctionId }: { auctionId: number }) {
   const router = useRouter();
 
   const [stream, setStream] = useState<Livestream | null>(null);
   const [loading, setLoading] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showShare, setShowShare] = useState(false);
   // 종료 확인 창. end: 종료 버튼(이 화면에 남는다), leave: 상단 뒤로 버튼(종료 후 경매 화면으로 간다)
   const [endConfirm, setEndConfirm] = useState<"end" | "leave" | null>(null);
 
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const stageRef = useRef<IvsStage | null>(null);
-  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const { videoRef, begin, stop } = useStagePublisher(auctionId);
 
   const isLive = stream?.status === "LIVE";
   const watchUrl =
     typeof window !== "undefined" ? `${window.location.origin}/auctions/${auctionId}/watch` : "";
 
-  // 스테이지에 PUBLISH로 들어간다: 카메라·마이크를 잡고, 참여 토큰을 받아 join한다.
-  // 남의 영상은 받을 필요가 없으니(자기 화면만 쏘면 됨) shouldSubscribeToParticipant는 NONE.
-  const joinStageAsPublisher = async () => {
-    const { Stage, LocalStageStream, SubscribeType } = await import("amazon-ivs-web-broadcast");
-
-    const mediaStream = await navigator.mediaDevices.getUserMedia({ video: PORTRAIT_VIDEO, audio: true });
-    mediaStreamRef.current = mediaStream;
-    if (videoRef.current) {
-      videoRef.current.srcObject = mediaStream;
-    }
-
-    const videoTrack = mediaStream.getVideoTracks()[0];
-    const audioTrack = mediaStream.getAudioTracks()[0];
-    const localVideo = new LocalStageStream(videoTrack);
-    const localAudio = new LocalStageStream(audioTrack);
-
-    const { token } = await issueStageToken(auctionId);
-
-    const strategy = {
-      stageStreamsToPublish: () => [localVideo, localAudio],
-      shouldPublishParticipant: () => true,
-      shouldSubscribeToParticipant: () => SubscribeType.NONE,
-    };
-
-    const stage = new Stage(token, strategy);
-    stageRef.current = stage;
-    await stage.join();
-  };
-
   const leaveStage = () => {
-    stageRef.current?.leave();
-    stageRef.current = null;
-    mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
-    mediaStreamRef.current = null;
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
+    stop();
+    setPublishing(false);
   };
 
   const handleStart = async () => {
+    if (loading) return;
     setLoading(true);
     setError(null);
+    const attempt = begin();
+    let started: Livestream | null = null;
     try {
-      const data = await startStream(auctionId);
-      setStream(data);
-      await joinStageAsPublisher();
-    } catch (e: any) {
-      setError(e.response?.data?.message ?? "방송 시작에 실패했습니다.");
+      await attempt.open();
+      attempt.signal.throwIfAborted();
+      started = await startStream(auctionId);
+      if (!attempt.signal.aborted) setStream(started);
+      await attempt.join(() => issueStageToken(auctionId));
+      setPublishing(true);
+    } catch (e) {
+      attempt.release();
+      const message = publisherError(e, "방송 시작에 실패했습니다.");
+      if (started) {
+        try {
+          if (!started.sessionId) throw new Error("방송 실행 식별자를 확인하지 못했습니다.");
+          await endStreamAttempt(auctionId, started.sessionId);
+          if (!attempt.signal.aborted) {
+            setStream({ ...started, status: "ENDED" });
+            setError(`${message} 방송을 종료했습니다. 다시 시작해 주세요.`);
+          }
+        } catch {
+          if (!attempt.signal.aborted) {
+            setError(`${message} 방송 종료를 확인하지 못했습니다. 종료 버튼으로 다시 시도해 주세요.`);
+            try {
+              const latest = await fetchStream(auctionId);
+              if (!attempt.signal.aborted) {
+                if (started.sessionId && latest.sessionId !== started.sessionId) {
+                  setStream(latest);
+                  setError(`${message} 방송이 변경되었습니다. 현재 방송 상태를 확인해 주세요.`);
+                  return;
+                }
+                setStream(latest);
+                if (latest.status === "ENDED") {
+                  setError(`${message} 방송을 종료했습니다. 다시 시작해 주세요.`);
+                }
+              }
+            } catch { /* 마지막으로 확인한 상태에서 종료 재시도를 제공한다. */ }
+          }
+        }
+      } else if (!attempt.signal.aborted) {
+        setError(message);
+        try {
+          const latest = await fetchStream(auctionId);
+          if (!attempt.signal.aborted) setStream(latest);
+        } catch { /* 시작 실패 안내를 유지한다. */ }
+      }
     } finally {
-      setLoading(false);
+      if (!attempt.signal.aborted) setLoading(false);
     }
   };
 
@@ -102,7 +103,8 @@ export default function StreamManagePage() {
     setLoading(true);
     setError(null);
     try {
-      await endStream(auctionId);
+      if (stream?.sessionId) await endStreamAttempt(auctionId, stream.sessionId);
+      else await endStream(auctionId);
     } catch (e: any) {
       setError(e.response?.data?.message ?? "방송 종료에 실패했습니다.");
       setEndConfirm(null);
@@ -119,12 +121,6 @@ export default function StreamManagePage() {
     setEndConfirm(null);
     setLoading(false);
   };
-
-  // 페이지를 벗어날 때 카메라·스테이지 연결을 정리한다.
-  useEffect(() => {
-    return () => leaveStage();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   return (
     <LivePortraitShell>
@@ -151,7 +147,7 @@ export default function StreamManagePage() {
             <BackIcon />
           </Link>
         )}
-        <LiveBadge live={isLive} />
+        <LiveBadge live={isLive && publishing} />
         <p className="min-w-0 flex-1 truncate text-sm font-semibold">경매 #{auctionId} 방송</p>
         {isLive && (
           <>
@@ -184,6 +180,12 @@ export default function StreamManagePage() {
         </div>
       )}
 
+      {isLive && !publishing && (
+        <p role="status" className="absolute inset-x-6 top-1/3 text-center text-sm">
+          {loading ? "송출 연결 중..." : "송출이 연결되지 않았습니다. 방송 종료 후 다시 시작해 주세요."}
+        </p>
+      )}
+
       {!isLive && (
         <div className="absolute inset-x-6 top-1/2 flex -translate-y-1/2 flex-col items-center gap-4 text-center">
           <p className="text-sm text-white/80">
@@ -196,7 +198,7 @@ export default function StreamManagePage() {
       )}
 
       {error && (
-        <p className="absolute inset-x-4 top-[72px] rounded-xl bg-[#e0443e]/90 px-4 py-2.5 text-center text-sm">
+        <p role="alert" className="absolute inset-x-4 top-[72px] rounded-xl bg-[#e0443e]/90 px-4 py-2.5 text-center text-sm">
           {error}
         </p>
       )}
