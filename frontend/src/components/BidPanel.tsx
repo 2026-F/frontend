@@ -92,7 +92,7 @@ export default function BidPanel({ lot }: { lot: Lot }) {
           </div>
         </div>
         <p className="text-xs text-[#bfc1bb]">
-          최소 입찰 단위 {formatWon(auction.minBidUnit)} · 서버 기준 마감 예정{' '}
+          최소 입찰 단위 {formatWon(auction.minBidUnit)} · 서버 기준 마감 예정 (KST){' '}
           {formatDateTime(auction.auctionEndAt)}
         </p>
 
@@ -152,7 +152,9 @@ export default function BidPanel({ lot }: { lot: Lot }) {
             {auction.status === 'CLOSED'
               ? '이미 마감된 경매입니다.'
               : isOngoing
-                ? '마감 시각을 확인하는 동안 입찰할 수 없습니다.'
+                ? remaining?.isOver
+                  ? '마감 시각이 지나 입찰할 수 없습니다. 최종 상태를 확인하고 있습니다.'
+                  : '마감 시각을 확인하는 동안 입찰할 수 없습니다.'
                 : '아직 입찰이 시작되지 않았습니다.'}
           </p>
         )}
