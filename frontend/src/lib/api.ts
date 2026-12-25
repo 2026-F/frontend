@@ -117,14 +117,20 @@ api.interceptors.response.use(
 export type ArtworkQuery = {
   keyword?: string;
   status?: ArtworkStatus;
+  auctionStatuses?: AuctionStatus[];
   category?: Artwork['category'];
   page?: number;
   size?: number;
   sort?: 'latest' | 'priceAsc' | 'priceDesc';
 };
 
-export async function fetchArtworkPage(params?: ArtworkQuery, signal?: AbortSignal): Promise<PageResponse<Artwork>> {
-  const res = await api.get<PageResponse<Artwork>>('/api/artworks', { params, signal });
+type ArtworkPage = PageResponse<Artwork> & { auctionStatuses?: AuctionStatus[] };
+
+export async function fetchArtworkPage(params?: ArtworkQuery, signal?: AbortSignal): Promise<ArtworkPage> {
+  const { auctionStatuses, ...otherParams } = params ?? {};
+  const res = await api.get<ArtworkPage>('/api/artworks', {
+    params: { ...otherParams, auctionStatus: auctionStatuses?.join(',') }, signal,
+  });
   return res.data;
 }
 

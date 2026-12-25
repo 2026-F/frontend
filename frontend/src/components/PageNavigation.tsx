@@ -6,17 +6,20 @@ export default function PageNavigation({
   path,
   category,
   keyword,
+  filter,
 }: {
   page: PageResponse<unknown>;
   path: string;
   category?: string;
   keyword?: string;
+  filter?: string;
 }) {
   if (page.totalPages === 0) return null;
   const href = (index: number) => {
     const query = new URLSearchParams({ page: String(index), size: String(page.size) });
     if (category) query.set('category', category);
     if (keyword) query.set('q', keyword);
+    if (filter) query.set('filter', filter);
     return `${path}?${query}`;
   };
   return (
